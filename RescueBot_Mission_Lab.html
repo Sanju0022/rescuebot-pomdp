@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RescueBot Mission Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: search-and-rescue console — 3D sector + mission controls on the left, the robot's reasoning on the right; stacks on phones */
+:root{
+  --bg:#e8edef; --panel:#f7f9f9; --sunk:#dde5e7; --fg:#14222a; --muted:#53666d; --line:#c6d1d4;
+  --belief:#0e7f93; --heat:#c4630a; --hazard:#bc3a2d; --truth:#283a78; --ok:#2c7a4b; --warnbg:#fbeedd;
+  --cold:#9fb6c3; --warm:#e1b46a; --hot:#de773a; --floor:#cdd7da;
+  --display:"Chakra Petch","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e161a; --panel:#142025; --sunk:#0a1114; --fg:#e0e9eb; --muted:#8ca0a6; --line:#25363c;
+  --belief:#3cc2d5; --heat:#f0942f; --hazard:#e2584a; --truth:#a3b3ff; --ok:#5fc287; --warnbg:#3a2a14;
+  --cold:#4a6574; --warm:#9c7638; --hot:#b4582a; --floor:#22313a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e161a; --panel:#142025; --sunk:#0a1114; --fg:#e0e9eb; --muted:#8ca0a6; --line:#25363c;
+  --belief:#3cc2d5; --heat:#f0942f; --hazard:#e2584a; --truth:#a3b3ff; --ok:#5fc287; --warnbg:#3a2a14;
+  --cold:#4a6574; --warm:#9c7638; --hot:#b4582a; --floor:#22313a; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:1320px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(26px,3.4vw,38px);margin:0;line-height:1.05;text-wrap:balance}
+h1 span{color:var(--heat)}
+.sub{color:var(--muted);margin:5px 0 0;max-width:66ch}
+h2{font-family:var(--display);font-weight:600;font-size:12.5px;letter-spacing:.12em;text-transform:uppercase;margin:0;color:var(--muted)}
+.seg{display:inline-flex;flex-wrap:wrap;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{font:500 13px var(--body);border:0;background:transparent;color:var(--fg);padding:6px 11px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--panel);box-shadow:0 0 0 1px var(--line);font-weight:600}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+.seg.big button{padding:8px 14px;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--heat);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:1020px){.grid{grid-template-columns:minmax(0,1fr)}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.viewport{position:relative;height:clamp(360px,54vw,620px);background:radial-gradient(ellipse at 50% 30%,var(--panel),var(--sunk))}
+.viewport canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 200px)}
+@media (max-width:640px){.hud{max-width:calc(100% - 24px);top:52px}}
+.chip{font:500 12px var(--mono);background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.chip b{font-weight:600}
+.chip.cold{border-color:var(--cold)} .chip.warm{border-color:var(--warm)} .chip.hot{border-color:var(--hot);color:var(--heat)}
+.chip.good{border-color:var(--heat);color:var(--heat)}
+.camseg{position:absolute;right:12px;top:12px}
+.tools{position:absolute;left:12px;bottom:12px;display:flex;flex-direction:column;gap:4px;background:color-mix(in srgb,var(--panel) 92%,transparent);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tools button{font:500 12.5px var(--body);border:0;background:transparent;color:var(--fg);padding:6px 10px;border-radius:7px;cursor:pointer;display:flex;align-items:center;gap:8px;text-align:left}
+.tools button i{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.tools button[aria-pressed="true"]{background:var(--sunk);box-shadow:inset 0 0 0 1px var(--line);font-weight:600}
+.hint{position:absolute;right:12px;bottom:10px;font-size:12px;color:var(--muted);pointer-events:none;text-align:right;max-width:55%}
+@media (max-width:640px){.tools{flex-direction:row;flex-wrap:wrap;right:12px;left:12px;bottom:10px}.tools button{padding:5px 8px}.hint{display:none}}
+.bar-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:11px 14px;border-top:1px solid var(--line)}
+.btn{font:500 13px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn.primary{background:var(--heat);border-color:var(--heat);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.toggles{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
+.toggles label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.lbl{font-size:12.5px;color:var(--muted)}
+.timeline{display:flex;flex-wrap:wrap;gap:4px;padding:0 14px 14px}
+.tl{font:500 12px var(--mono);min-width:32px;height:30px;border-radius:6px;border:1px solid var(--line);background:var(--sunk);color:var(--muted);cursor:pointer}
+.tl[aria-current="true"]{background:var(--belief);border-color:var(--belief);color:var(--panel)}
+.tl.fail{box-shadow:inset 0 -3px 0 var(--hazard)} .tl.goal{box-shadow:inset 0 -3px 0 var(--heat)}
+.pad{display:grid;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(2,34px);gap:4px}
+.pad .btn{justify-content:center;padding:0;font-family:var(--mono)}
+.pad [data-act="up"]{grid-column:2} .pad [data-act="left"]{grid-column:1;grid-row:2} .pad [data-act="down"]{grid-column:2;grid-row:2} .pad [data-act="right"]{grid-column:3;grid-row:2}
+input[type=number]{width:70px;font:13px var(--mono);padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+select{font:13px var(--body);padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+.editor{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 22px}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field .top{display:flex;justify-content:space-between;font-size:13px} .field .top output{font-family:var(--mono);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--heat)}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.preset{font:500 13px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:9px;padding:7px 11px;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:1px}
+.preset small{color:var(--muted);font-size:11.5px}
+.preset[aria-pressed="true"]{border-color:var(--heat);box-shadow:inset 0 0 0 1px var(--heat)}
+.warn{background:var(--warnbg);border:1px solid var(--heat);border-radius:10px;padding:9px 12px;font-size:13.5px}
+.story{font-size:15px;line-height:1.58;margin:0} .story .k{font-family:var(--mono);font-size:13.5px}
+dl.read{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}
+dl.read dt{color:var(--muted)} dl.read dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.tag{font:600 10px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--truth);border:1px solid var(--truth);border-radius:4px;padding:0 4px;margin-left:6px}
+.badge{font:500 12px var(--body);color:var(--ok);border:1px solid var(--ok);border-radius:999px;padding:2px 9px;align-self:flex-start}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:64px 1fr 60px;align-items:center;gap:8px;font:13px var(--mono);font-variant-numeric:tabular-nums}
+.bar .track{height:12px;background:var(--sunk);border-radius:3px;position:relative;overflow:hidden}
+.bar .fill{position:absolute;top:0;bottom:0;background:var(--muted);opacity:.5;border-radius:3px}
+.bar.best .fill{background:var(--heat);opacity:1} .bar.best span:first-child{color:var(--heat);font-weight:600}
+.bar .v{text-align:right}
+.meta{font-size:12.5px;color:var(--muted);margin:0}
+.math{font:12.5px/1.7 var(--mono);background:var(--sunk);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;font-variant-numeric:tabular-nums;margin:0}
+.math .hl{color:var(--heat);font-weight:600}
+.mini{display:grid;gap:3px;max-width:360px}
+.mini button{aspect-ratio:1.3;border-radius:5px;border:1px solid var(--line);font:500 11.5px var(--mono);color:var(--fg);cursor:pointer;position:relative;background:var(--panel);padding:0;min-width:0}
+.mini.dense button{font-size:9.5px}
+.mini button.hz{background:repeating-linear-gradient(45deg,var(--hazard) 0 4px,transparent 4px 9px);cursor:default}
+.mini button.sel{outline:2px solid var(--heat);outline-offset:1px}
+.mini .tru{position:absolute;top:2px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--truth)}
+.mini .sv{position:absolute;bottom:1px;right:3px;font-size:9px;color:var(--heat);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media (max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+svg.chart{width:100%;height:auto;display:block}
+.chart text{font:10px var(--mono);fill:var(--muted)}
+.logwrap{max-height:290px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font:600 11px var(--body);color:var(--muted);letter-spacing:.04em;text-transform:uppercase;position:sticky;top:0;background:var(--panel)}
+td{font-family:var(--mono)}
+tr.cur td{background:color-mix(in srgb,var(--belief) 14%,transparent)}
+td.bad{color:var(--hazard)} td.good{color:var(--heat)}
+.tscroll{overflow-x:auto}
+.small{font-size:13px;color:var(--muted);margin:0}
+.verify b{color:var(--ok)}
+.progress{height:6px;background:var(--sunk);border-radius:3px;overflow:hidden} .progress span{display:block;height:100%;background:var(--heat);width:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>RescueBot <span>Mission Lab</span></h1>
+    <p class="sub">A rescue robot in fog. It never sees its own cell, only Cold / Warm / Hot heat readings, so it steers by its belief: the cyan towers. Replay the notebook, or build your own sector and send it in.</p>
+  </div>
+  <div class="seg big" role="group" aria-label="Mode">
+    <button id="modeReplay" aria-pressed="true">Notebook replay</button>
+    <button id="modeSandbox" aria-pressed="false">Sandbox</button>
+  </div>
+</header>
+
+<div class="grid">
+<div class="col">
+  <section class="stage" aria-label="3D sector">
+    <div class="viewport" id="vp">
+      <div class="hud" id="hud"></div>
+      <div class="seg camseg" role="group" aria-label="Camera" id="camSeg">
+        <button data-cam="orbit" aria-pressed="true">Orbit</button>
+        <button data-cam="follow" aria-pressed="false">Follow</button>
+        <button data-cam="top" aria-pressed="false">Top</button>
+      </div>
+      <div class="tools" id="tools" role="group" aria-label="Map tools" hidden>
+        <button data-tool="inspect" aria-pressed="true"><i style="background:var(--belief)"></i>Inspect</button>
+        <button data-tool="hazard" aria-pressed="false"><i style="background:var(--hazard)"></i>Hazard</button>
+        <button data-tool="survivor" aria-pressed="false"><i style="background:var(--heat)"></i>Survivor</button>
+        <button data-tool="start" aria-pressed="false"><i style="background:var(--truth)"></i>Start</button>
+      </div>
+      <div class="hint" id="hint">Drag to orbit · scroll to zoom · tap a cell to see its Bayes maths</div>
+    </div>
+    <div class="bar-row">
+      <div class="seg" role="group" aria-label="Bayes stage" id="stageSeg">
+        <button data-stage="before" aria-pressed="false">1 · Before</button>
+        <button data-stage="pred" aria-pressed="false">2 · Predict</button>
+        <button data-stage="corr" aria-pressed="false">3 · × Sensor</button>
+        <button data-stage="after" aria-pressed="true">4 · After</button>
+      </div>
+      <div class="seg" role="group" aria-label="Floor shows" id="floorSeg">
+        <button data-floor="plain" aria-pressed="true">Plain floor</button>
+        <button data-floor="heat" aria-pressed="false">Heat bands</button>
+        <button data-floor="value" aria-pressed="false">Value V(s)</button>
+      </div>
+    </div>
+    <div class="bar-row toggles">
+      <label><input type="checkbox" id="tTruth" checked> Show hidden true robot</label>
+      <label><input type="checkbox" id="tArrows"> Policy arrows (if position were known)</label>
+      <label><input type="checkbox" id="tLab" checked> % labels</label>
+      <label><input type="checkbox" id="tFog" checked> Fog</label>
+      <label><input type="checkbox" id="tPath" checked> Paths</label>
+    </div>
+    <div class="bar-row" id="replayBar">
+      <div class="seg" role="group" aria-label="Notebook run" id="runSeg">
+        <button data-run="42" aria-pressed="true">Seed 42</button>
+        <button data-run="19" aria-pressed="false">Seed 19 · uses Scan</button>
+      </div>
+      <button class="btn" id="bFirst" aria-label="First step">⏮</button>
+      <button class="btn" id="bPrev">◀ Back</button>
+      <button class="btn primary" id="bPlay">▶ Play</button>
+      <button class="btn" id="bNext">Next ▶</button>
+    </div>
+    <div class="bar-row" id="sandBar" hidden>
+      <div class="pad" role="group" aria-label="Move the robot yourself">
+        <button class="btn" data-act="up" aria-label="Move up">↑</button>
+        <button class="btn" data-act="left" aria-label="Move left">←</button>
+        <button class="btn" data-act="down" aria-label="Move down">↓</button>
+        <button class="btn" data-act="right" aria-label="Move right">→</button>
+      </div>
+      <button class="btn" data-act="scan">◎ Scan</button>
+      <button class="btn" id="bPlan">Planner step</button>
+      <button class="btn primary" id="bAuto">▶ Autopilot</button>
+      <span style="flex:1"></span>
+      <label class="lbl" for="seedIn">Seed</label><input type="number" id="seedIn" value="7" min="0">
+      <button class="btn" id="bReset">↺ New mission</button>
+    </div>
+    <div class="timeline" id="timeline" aria-label="Steps"></div>
+  </section>
+
+  <section class="card" id="editor" hidden>
+    <h2>Sector editor</h2>
+    <div class="presets" id="presets"></div>
+    <div class="editor">
+      <div class="field"><div class="top"><label for="sizeSel">Blank sector</label></div>
+        <select id="sizeSel"><option value="">Choose size…</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+      <div class="field"><div class="top"><span>Start belief</span></div>
+        <div class="seg" role="group" aria-label="Start belief" id="initSeg">
+          <button data-init="near" aria-pressed="true">Near start</button><button data-init="uniform" aria-pressed="false">Totally lost</button><button data-init="known" aria-pressed="false">Known</button></div></div>
+      <div class="field"><div class="top"><label for="sMove">Move succeeds</label><output id="oMove"></output></div><input type="range" id="sMove" min="0.5" max="1" step="0.05"></div>
+      <div class="field"><div class="top"><label for="sAccM">Sensor correct after a move</label><output id="oAccM"></output></div><input type="range" id="sAccM" min="0.4" max="0.95" step="0.05"></div>
+      <div class="field"><div class="top"><label for="sAccS">Sensor correct after Scan</label><output id="oAccS"></output></div><input type="range" id="sAccS" min="0.5" max="0.99" step="0.01"></div>
+      <div class="field"><div class="top"><label for="sGamma">Discount γ</label><output id="oGamma"></output></div><input type="range" id="sGamma" min="0.8" max="0.99" step="0.01"></div>
+      <div class="field"><div class="top"><label for="sRescue">Rescue reward</label><output id="oRescue"></output></div><input type="range" id="sRescue" min="50" max="600" step="10"></div>
+      <div class="field"><div class="top"><span>Step limit</span><output id="oSteps"></output></div><p class="small">Set from the shortest safe route (2.5×, at least 20).</p></div>
+    </div>
+    <div id="warnings"></div>
+    <p class="small">Editing the map or a setting reruns value iteration and starts a new mission. Hazards block moves (the robot stays put and pays −10), as in the notebook.</p>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Mission record</h2>
+      <svg class="chart" id="chartH" viewBox="0 0 320 130" role="img" aria-label="Uncertainty over time"></svg>
+      <svg class="chart" id="chartR" viewBox="0 0 320 130" role="img" aria-label="Total reward over time"></svg>
+    </section>
+    <section class="card">
+      <h2>Step log · newest first</h2>
+      <div class="logwrap"><table id="log"></table></div>
+    </section>
+  </div>
+</div>
+
+<aside class="col">
+  <section class="card"><h2>What this is telling you</h2><p class="story" id="story"></p></section>
+  <section class="card"><h2>This step</h2><dl class="read" id="read"></dl></section>
+  <section class="card">
+    <h2>Why this action · planner scores</h2>
+    <span class="badge">Input: belief only, never the true cell</span>
+    <div class="bars" id="bars"></div>
+    <p class="meta" id="barMeta"></p>
+  </section>
+  <section class="card">
+    <h2>Bayes update for one cell</h2>
+    <div class="mini" id="mini"></div>
+    <div class="legend"><span><i style="background:var(--belief)"></i>belief</span><span><i style="background:var(--truth);border-radius:50%"></i>true cell</span><span><i style="background:var(--hazard)"></i>hazard</span><span style="color:var(--heat)">S survivor</span></div>
+    <div class="math" id="math"></div>
+  </section>
+  <section class="card" id="mcCard" hidden>
+    <h2>Test this sector · 200 missions</h2>
+    <p class="small">Runs seeds 1–200 in your browser with three policies on the current map and settings.</p>
+    <button class="btn primary" id="bMC" style="align-self:flex-start">Run 200 missions</button>
+    <div class="progress" id="mcProg" hidden><span></span></div>
+    <div class="tscroll"><table id="mcT"></table></div>
+    <p class="small" id="mcNote"></p>
+  </section>
+  <section class="card" id="nbCard">
+    <h2>500 runs in the notebook</h2>
+    <div class="tscroll"><table id="evalT"></table></div>
+    <p class="small">If the robot knew its cell it would need 7.5 moves on average (≈ +25). The gap is the cost of fog.</p>
+  </section>
+</aside>
+</div>
+
+<section class="card">
+  <h2>The model in one line each</h2>
+  <dl class="read" style="font-family:var(--body)">
+    <dt>Transition T</dt><dd style="font-family:var(--body)">A move succeeds with p (80% in the brief); otherwise debris keeps the robot in place. Walls and hazards block the move.</dd>
+    <dt>Sensor Z</dt><dd style="font-family:var(--body)">Hot ≤ 1 step from the survivor, Warm 2–3, Cold ≥ 4. Correct 70% after a move, 90% after Scan; the two wrong readings share the rest.</dd>
+    <dt>Belief update</dt><dd style="font-family:var(--body)">b′(s′) = η · Z(o|s′,a) · Σ T(s′|s,a)·b(s). The four stage buttons show each part on the towers.</dd>
+    <dt>Planner</dt><dd style="font-family:var(--body)">Value iteration on the known-position problem gives Q(s,a). Moves are scored by averaging Q over the belief (QMDP). Scan is chosen only when its value of information beats its cost. A good approximation, not the optimal POMDP policy.</dd>
+    <dt>Policy arrows</dt><dd style="font-family:var(--body)">The value-iteration move for each cell, i.e. what the robot would do if it knew it was there. The robot itself only ever sees the belief.</dd>
+  </dl>
+  <p class="small verify" id="verify"></p>
+</section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const DATA = {"config":{"grid":4,"start":[0,0],"survivor":[3,3],"hazards":[[1,2],[2,1]],"p_move":0.8,"sensor":{"move":0.7,"scan":0.9},"gamma":0.95,"rewards":{"survivor":100,"move":-10,"hazard":-50,"scan":-2},"initial_belief":[[0,0,0.6],[0,1,0.15],[1,0,0.15],[1,1,0.1]]},"q_mdp":{"0,0":{"up":-2.134790917,"down":8.2791674558,"left":-2.134790917,"right":8.2791674558,"scan":5.865209083},"0,1":{"up":10.882657049,"down":0.4686986762,"left":0.4686986762,"right":21.9817442621,"scan":18.882657049},"0,2":{"up":24.7565160654,"down":24.7565160654,"left":13.6574288523,"right":36.5858063846,"scan":32.7565160654},"0,3":{"up":39.5431289645,"down":52.1506620678,"left":27.7138386452,"right":39.5431289645,"scan":47.5431289645},"1,0":{"up":0.4686986762,"down":21.9817442621,"left":10.882657049,"right":0.4686986762,"scan":18.882657049},"1,1":{"up":8.2791674558,"down":-2.134790917,"left":8.2791674558,"right":-2.134790917,"scan":5.865209083},"1,3":{"up":42.6950122403,"down":68.7395214144,"left":55.3025453437,"right":55.3025453437,"scan":63.3025453437},"2,0":{"up":13.6574288523,"down":36.5858063846,"left":24.7565160654,"right":24.7565160654,"scan":32.7565160654},"2,2":{"up":55.3025453437,"down":68.7395214144,"left":55.3025453437,"right":68.7395214144,"scan":63.3025453437},"2,3":{"up":58.6617893614,"down":86.4197530864,"left":58.6617893614,"right":72.0987654321,"scan":80.0987654321},"3,0":{"up":27.7138386452,"down":39.5431289645,"left":39.5431289645,"right":52.1506620678,"scan":47.5431289645},"3,1":{"up":55.3025453437,"down":55.3025453437,"left":42.6950122403,"right":68.7395214144,"scan":63.3025453437},"3,2":{"up":58.6617893614,"down":72.0987654321,"left":58.6617893614,"right":86.4197530864,"scan":80.0987654321},"3,3":{"up":0.0,"down":0.0,"left":0.0,"right":0.0,"scan":0.0}},"runs":{"42":[{"step":1,"action":"down","outcome":"moved","prev_true":[0,0],"true_pos":[1,0],"observation":"cold","belief":[[0.12,0.03,0.0,0.0],[0.51,0.22,0.0,0.0],[0.12,0.0,0.0,0.0],[0.0,0.0,0.0,0.0]],"est_pos":[1,0],"reward":-10.0,"cum_reward":-10.0,"reached":false},{"step":2,"action":"down","outcome":"moved","prev_true":[1,0],"true_pos":[2,0],"observation":"cold","belief":[[0.025957972806,0.006489493201,0.0,0.0],[0.214153275649,0.26390605686,0.0,0.0],[0.467243510507,0.0,0.0,0.0],[0.022249690977,0.0,0.0,0.0]],"est_pos":[2,0],"reward":-10.0,"cum_reward":-20.0,"reached":false},{"step":3,"action":"down","outcome":"moved","prev_true":[2,0],"true_pos":[3,0],"observation":"warm","belief":[[0.002117148906,0.000529287227,0.0,0.0],[0.0259350741,0.109738884968,0.0,0.0],[0.107974594213,0.0,0.0,0.0],[0.753705010586,0.0,0.0,0.0]],"est_pos":[3,0],"reward":-10.0,"cum_reward":-30.0,"reached":false},{"step":4,"action":"right","outcome":"failed (debris)","prev_true":[3,0],"true_pos":[3,0],"observation":"warm","belief":[[0.000112507032,0.000478154885,0.000112507032,0.0],[0.001378211138,0.034670916932,0.0,0.0],[0.028689293081,0.0,0.0,0.0],[0.18691168198,0.74764672792,0.0,0.0]],"est_pos":[3,1],"reward":-10.0,"cum_reward":-40.0,"reached":false},{"step":5,"action":"right","outcome":"moved","prev_true":[3,0],"true_pos":[3,1],"observation":"warm","belief":[[1.0072488e-05,8.3098029e-05,0.00018130479,0.000188019782],[0.000123387982,0.016013577714,0.0,0.0],[0.012842422635,0.0,0.0,0.0],[0.078090882943,0.624727063545,0.267740170091,0.0]],"est_pos":[3,1],"reward":-10.0,"cum_reward":-50.0,"reached":false},{"step":6,"action":"right","outcome":"moved","prev_true":[3,1],"true_pos":[3,2],"observation":"hot","belief":[[5.28151e-07,6.469848e-06,2.6935694e-05,8.7320942e-05],[6.469848e-06,0.004224238615,0.0,0.0],[0.003366961742,0.0,0.0,0.0],[0.004094694946,0.049136339348,0.676989564345,0.262060476521]],"est_pos":[3,2],"reward":-10.0,"cum_reward":-60.0,"reached":false},{"step":7,"action":"right","outcome":"moved","prev_true":[3,2],"true_pos":[3,3],"observation":"hot","belief":[[2.3027e-08,3.74182e-07,2.302657e-06,2.3732719e-05],[2.82075e-07,0.000921980044,0.0,0.0],[0.000733971934,0.0,0.0,0.0],[0.000178522442,0.002856359077,0.177729009258,0.817553442586]],"est_pos":[3,3],"reward":90.0,"cum_reward":30.0,"reached":true}],"19":[{"step":1,"action":"down","outcome":"moved","prev_true":[0,0],"true_pos":[1,0],"observation":"warm","belief":[[0.12,0.03,0.0,0.0],[0.51,0.22,0.0,0.0],[0.12,0.0,0.0,0.0],[0.0,0.0,0.0,0.0]],"est_pos":[1,0],"reward":-10.0,"cum_reward":-10.0,"reached":false},{"step":2,"action":"down","outcome":"moved","prev_true":[1,0],"true_pos":[2,0],"observation":"cold","belief":[[0.025957972806,0.006489493201,0.0,0.0],[0.214153275649,0.26390605686,0.0,0.0],[0.467243510507,0.0,0.0,0.0],[0.022249690977,0.0,0.0,0.0]],"est_pos":[2,0],"reward":-10.0,"cum_reward":-20.0,"reached":false},{"step":3,"action":"down","outcome":"moved","prev_true":[2,0],"true_pos":[3,0],"observation":"hot","belief":[[0.005191594561,0.00129789864,0.0,0.0],[0.063597033375,0.269097651422,0.0,0.0],[0.264771322621,0.0,0.0,0.0],[0.396044499382,0.0,0.0,0.0]],"est_pos":[3,0],"reward":-10.0,"cum_reward":-30.0,"reached":false},{"step":4,"action":"scan","outcome":"scan","prev_true":[3,0],"true_pos":[3,0],"observation":"warm","belief":[[0.000671376962,0.000167844241,0.0,0.0],[0.008224367787,0.034799705873,0.0,0.0],[0.034240225071,0.0,0.0,0.0],[0.921896480066,0.0,0.0,0.0]],"est_pos":[3,0],"reward":-2.0,"cum_reward":-32.0,"reached":false},{"step":5,"action":"right","outcome":"moved","prev_true":[3,0],"true_pos":[3,1],"observation":"warm","belief":[[3.0654473e-05,0.00013028151,3.0654473e-05,0.0],[0.000375517294,0.009446686762,0.0,0.0],[0.007816890615,0.0,0.0,0.0],[0.196433862975,0.785735451898,0.0,0.0]],"est_pos":[3,1],"reward":-10.0,"cum_reward":-42.0,"reached":false},{"step":6,"action":"right","outcome":"moved","prev_true":[3,1],"true_pos":[3,2],"observation":"hot","belief":[[1.855135e-06,1.5304864e-05,3.339243e-05,7.42054e-06],[2.2725404e-05,0.002949355433,0.0,0.0],[0.002365297103,0.0,0.0,0.0],[0.011887704969,0.095101639754,0.887615304369,0.0]],"est_pos":[3,2],"reward":-10.0,"cum_reward":-52.0,"reached":false},{"step":7,"action":"right","outcome":"moved","prev_true":[3,2],"true_pos":[3,3],"observation":"hot","belief":[[8.184e-08,1.002542e-06,4.17385e-06,7.529299e-06],[1.002542e-06,0.000654571576,0.0,0.0],[0.000521731288,0.0,0.0,0.0],[0.000524432015,0.006293184176,0.261050602861,0.73094168801]],"est_pos":[3,3],"reward":90.0,"cum_reward":38.0,"reached":true}]},"evaluation":{"n_runs":500,"rows":[{"policy":"QMDP + scan lookahead (ours)","success rate":0.99,"mean steps":8.812,"mean reward":13.376,"mean scans":0.312,"mean hazard bumps":0.418},{"policy":"QMDP only (never scans)","success rate":0.988,"mean steps":8.8,"mean reward":10.8,"mean scans":0.0,"mean hazard bumps":0.55},{"policy":"Random (policy model)","success rate":0.024,"mean steps":19.87,"mean reward":-165.612,"mean scans":3.836,"mean hazard bumps":1.804}]}};
+// ===== RescueBot POMDP engine (general grid; mirrors the notebook for the brief's 4x4) =====
+const ACTIONS = ['up', 'down', 'left', 'right', 'scan'];
+const MOVE_ACTS = ['up', 'down', 'left', 'right'];
+const MOVES = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+const OBS = ['cold', 'warm', 'hot'];
+
+function makeWorld(cfg) {
+  // cfg: {n, start:[r,c], goal:[r,c], hazards:[[r,c]], pMove, acc:{move,scan}, gamma, rewards:{survivor,move,hazard,scan}, init:'near'|'uniform'|'known'|[[r,c,p]], maxSteps}
+  const N = cfg.n, GOAL = cfg.goal, START = cfg.start;
+  const key = (r, c) => r + ',' + c;
+  const HZ = new Set(cfg.hazards.map(p => key(p[0], p[1])));
+  const isHz = (r, c) => HZ.has(key(r, c));
+  const isGoal = (r, c) => r === GOAL[0] && c === GOAL[1];
+  const inGrid = (r, c) => r >= 0 && r < N && c >= 0 && c < N;
+  const zeros = () => Array.from({ length: N }, () => Array(N).fill(0));
+  const cells = []; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) cells.push([r, c]);
+  const safe = cells.filter(([r, c]) => !isHz(r, c));
+  const dist = (r, c) => Math.abs(r - GOAL[0]) + Math.abs(c - GOAL[1]);
+  const band = (r, c) => { const d = dist(r, c); return d <= 1 ? 'hot' : d <= 3 ? 'warm' : 'cold'; };
+  const R = cfg.rewards;
+
+  function intended(r, c, a) {
+    if (a === 'scan') return [r, c];
+    const [dr, dc] = MOVES[a], t = [r + dr, c + dc];
+    if (!inGrid(t[0], t[1]) || isHz(t[0], t[1])) return [r, c];
+    return t;
+  }
+  function trans(r, c, a) {
+    if (isGoal(r, c)) return [[r, c, 1]];
+    const [tr, tc] = intended(r, c, a);
+    if (tr === r && tc === c) return [[r, c, 1]];
+    return [[tr, tc, cfg.pMove], [r, c, 1 - cfg.pMove]];
+  }
+  function reward(r, c, a, r2, c2) {
+    if (isGoal(r, c)) return 0;
+    let x = a === 'scan' ? R.scan : R.move;
+    if (isHz(r2, c2)) x += R.hazard;
+    if (isGoal(r2, c2)) x += R.survivor;
+    return x;
+  }
+  const accOf = a => cfg.acc[a === 'scan' ? 'scan' : 'move'];
+  const Z = (o, r, c, a) => o === band(r, c) ? accOf(a) : (1 - accOf(a)) / 2;
+
+  function initialBelief() {
+    const b = zeros(), init = cfg.init;
+    if (Array.isArray(init)) { init.forEach(([r, c, v]) => b[r][c] = v); return b; }
+    if (init === 'known') { b[START[0]][START[1]] = 1; return b; }
+    if (init === 'uniform') { safe.forEach(([r, c]) => b[r][c] = 1 / safe.length); return b; }
+    // 'near': 60% on the start, 40% shared by safe neighbours (side 1.5 : diagonal 1) — reproduces the brief's 0.60/0.15/0.15/0.10
+    const nb = [];
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue; const r = START[0] + dr, c = START[1] + dc;
+      if (inGrid(r, c) && !isHz(r, c) && !isGoal(r, c)) nb.push([r, c, (dr && dc) ? 1 : 1.5]);
+    }
+    if (!nb.length) { b[START[0]][START[1]] = 1; return b; }
+    const w = nb.reduce((s, x) => s + x[2], 0);
+    b[START[0]][START[1]] = 0.6; nb.forEach(([r, c, x]) => b[r][c] = 0.4 * x / w);
+    return b;
+  }
+
+  // ---- value iteration on the fully observable MDP (same as notebook) ----
+  const V = zeros(); let sweeps = 0;
+  for (;;) {
+    let delta = 0;
+    for (const [r, c] of cells) {
+      if (isGoal(r, c) || isHz(r, c)) continue;
+      let best = -Infinity;
+      for (const a of ACTIONS) { let q = 0; for (const [r2, c2, t] of trans(r, c, a)) q += t * (reward(r, c, a, r2, c2) + cfg.gamma * V[r2][c2]); if (q > best) best = q; }
+      delta = Math.max(delta, Math.abs(best - V[r][c])); V[r][c] = best;
+    }
+    sweeps++; if (delta < 1e-10 || sweeps > 5000) break;
+  }
+  const Q = {};
+  for (const [r, c] of cells) {
+    const row = {};
+    for (const a of ACTIONS) {
+      if (isGoal(r, c)) { row[a] = 0; continue; }
+      let q = 0; for (const [r2, c2, t] of trans(r, c, a)) q += t * (reward(r, c, a, r2, c2) + cfg.gamma * V[r2][c2]); row[a] = q;
+    }
+    Q[key(r, c)] = row;
+  }
+  const mdpPolicy = (r, c) => { let best = 'up'; for (const a of MOVE_ACTS) if (Q[key(r, c)][a] > Q[key(r, c)][best] + 1e-9) best = a; return best; };
+
+  // reachable survivor?
+  function reachable() {
+    const seen = new Set([key(...START)]), q = [START];
+    while (q.length) { const [r, c] = q.shift(); if (isGoal(r, c)) return true;
+      for (const a of MOVE_ACTS) { const [r2, c2] = intended(r, c, a); const k = key(r2, c2); if (!seen.has(k)) { seen.add(k); q.push([r2, c2]); } } }
+    return false;
+  }
+  const shortest = (() => { // BFS moves start→goal
+    const d = new Map([[key(...START), 0]]), q = [START];
+    while (q.length) { const [r, c] = q.shift(); if (isGoal(r, c)) return d.get(key(r, c));
+      for (const a of MOVE_ACTS) { const [r2, c2] = intended(r, c, a); const k = key(r2, c2); if (!d.has(k)) { d.set(k, d.get(key(r, c)) + 1); q.push([r2, c2]); } } }
+    return null; })();
+
+  // ---- Bayes filter ----
+  function predict(b, a) {
+    const p = zeros();
+    for (const [r, c] of cells) { if (!b[r][c]) continue; for (const [r2, c2, t] of trans(r, c, a)) p[r2][c2] += t * b[r][c]; }
+    return p;
+  }
+  function update(b, a, o) {
+    const pred = predict(b, a), lik = zeros(), un = zeros(); let tot = 0;
+    for (const [r, c] of cells) { lik[r][c] = Z(o, r, c, a); un[r][c] = lik[r][c] * pred[r][c]; tot += un[r][c]; }
+    const eta = 1 / tot, post = un.map(row => row.map(v => v * eta));
+    return { pred, lik, un, eta, post, pObs: tot };
+  }
+
+  // ---- planner: QMDP for moves, one-step belief lookahead for Scan ----
+  const qmdpOf = (b, a) => { let s = 0; for (const [r, c] of cells) if (b[r][c] > 0) s += b[r][c] * Q[key(r, c)][a]; return s; };
+  const qmdpValue = b => Math.max(...MOVE_ACTS.map(a => qmdpOf(b, a)));
+  function scores(b, allowScan = true) {
+    const out = {}, vNow = qmdpValue(b);
+    for (const a of ACTIONS) {
+      let er = 0, pr = 0, ph = 0;
+      for (const [r, c] of cells) {
+        const bs = b[r][c]; if (!bs) continue;
+        if (a !== 'scan') { const [dr, dc] = MOVES[a]; if (isHz(r + dr, c + dc)) ph += bs; }
+        for (const [r2, c2, t] of trans(r, c, a)) { er += bs * t * reward(r, c, a, r2, c2); if (isGoal(r2, c2) && !isGoal(r, c)) pr += bs * t; }
+      }
+      let q, voi = 0;
+      if (a === 'scan') {
+        let fut = 0; for (const o of OBS) { const u = update(b, a, o); fut += u.pObs * qmdpValue(u.post); }
+        voi = fut - vNow; q = allowScan ? er + cfg.gamma * fut : -Infinity;
+      } else q = qmdpOf(b, a);
+      out[a] = { Q: q, exp_reward: er, p_reach: pr, p_hazard_block: ph, voi };
+    }
+    return out;
+  }
+  function choose(sc) { let best = ACTIONS[0]; for (const a of ACTIONS) if (sc[a].Q > sc[best].Q + 1e-9) best = a; return best; }
+  function argmax(b) { let br = START[0], bc = START[1], bv = -1; for (const [r, c] of cells) if (b[r][c] > bv + 1e-12) { bv = b[r][c]; br = r; bc = c; } return [br, bc]; }
+  function entropy(b) { let h = 0; for (const [r, c] of cells) { const p = b[r][c]; if (p > 1e-15) h -= p * Math.log2(p); } return h; }
+
+  return { cfg, N, START, GOAL, cells, safe, key, isHz, isGoal, inGrid, band, dist, intended, trans, reward, Z, initialBelief, V, Q, sweeps, mdpPolicy,
+    reachable, shortest, predict, update, scores, choose, argmax, entropy, zeros, qmdpValue };
+}
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// seeded mission simulator — the agent side only ever sees `b`
+function makeMission(W, seed) {
+  const rng = mulberry32(seed >>> 0);
+  const m = { W, rng, pos: [...W.START], b: W.initialBelief(), cum: 0, done: false, frames: [] };
+  m.frames.push({ k: 0, belief: m.b, true_pos: [...m.pos], cum: 0, H: W.entropy(m.b), pTrue: m.b[m.pos[0]][m.pos[1]], est: W.argmax(m.b) });
+  m.step = function (a, sc) {
+    if (m.done) return null;
+    const prev = [...m.pos], tgt = W.intended(prev[0], prev[1], a);
+    let outcome;
+    if (a === 'scan') outcome = 'scan';
+    else if (tgt[0] === prev[0] && tgt[1] === prev[1]) { const [dr, dc] = MOVES[a]; outcome = W.isHz(prev[0] + dr, prev[1] + dc) ? 'blocked-hazard' : 'blocked-wall'; }
+    else outcome = rng() < W.cfg.pMove ? 'moved' : 'failed (debris)';
+    if (outcome === 'moved') m.pos = tgt;
+    const acc = W.cfg.acc[a === 'scan' ? 'scan' : 'move'], tb = W.band(m.pos[0], m.pos[1]), wrong = OBS.filter(o => o !== tb), u0 = rng();
+    const obs = u0 < acc ? tb : (u0 < acc + (1 - acc) / 2 ? wrong[0] : wrong[1]);
+    const u = W.update(m.b, a, obs), rw = W.reward(prev[0], prev[1], a, m.pos[0], m.pos[1]);
+    m.cum += rw; const reached = W.isGoal(m.pos[0], m.pos[1]);
+    const f = { k: m.frames.length, action: a, outcome, prev_true: prev, true_pos: [...m.pos], observation: obs, prev: m.b, pred: u.pred, lik: u.lik, un: u.un, eta: u.eta,
+      belief: u.post, est: W.argmax(u.post), reward: rw, cum: m.cum, reached, scores: sc || W.scores(m.b), H: W.entropy(u.post), pTrue: u.post[m.pos[0]][m.pos[1]] };
+    m.frames.push(f); m.b = u.post;
+    if (reached || m.frames.length > W.cfg.maxSteps) m.done = true;
+    return f;
+  };
+  return m;
+}
+// one full episode for Monte Carlo
+function runEpisode(W, seed, kind) {
+  const m = makeMission(W, seed);
+  while (!m.done) {
+    let a;
+    if (kind === 'random') a = ACTIONS[Math.floor(m.rng() * 5)];
+    else a = W.choose(W.scores(m.b, kind !== 'qmdp'));
+    m.step(a, { scan: { Q: 0, voi: 0 } });
+  }
+  const fr = m.frames.slice(1);
+  return { reached: fr.length ? fr[fr.length - 1].reached : false, steps: fr.length, reward: m.cum,
+    scans: fr.filter(f => f.action === 'scan').length, bumps: fr.filter(f => f.outcome === 'blocked-hazard').length };
+}
+if (typeof module !== 'undefined') module.exports = { makeWorld, makeMission, runEpisode, mulberry32, ACTIONS, MOVE_ACTS, MOVES, OBS };
+
+</script>
+<script>
+/* ================= configuration ================= */
+const NC = DATA.config;
+const BRIEF = {name:'brief',label:'Brief 4×4',note:'notebook settings',n:4,start:NC.start,goal:NC.survivor,hazards:NC.hazards,pMove:NC.p_move,acc:{...NC.sensor},gamma:NC.gamma,rewards:{...NC.rewards},init:'near'};
+const PRESETS = [
+  BRIEF,
+  {name:'rubble',label:'Rubble field 6×6',note:'scattered debris',n:6,start:[0,0],goal:[5,4],hazards:[[1,1],[1,3],[2,4],[3,1],[3,2],[4,4],[0,4]],pMove:.8,acc:{move:.7,scan:.9},gamma:.97,rewards:{survivor:250,move:-10,hazard:-50,scan:-2},init:'near'},
+  {name:'open',label:'Open floor 8×8',note:'one collapsed block',n:8,start:[0,0],goal:[7,7],hazards:[[3,3],[3,4],[4,3],[4,4]],pMove:.8,acc:{move:.7,scan:.9},gamma:.99,rewards:{survivor:500,move:-10,hazard:-50,scan:-2},init:'near'},
+  {name:'switch',label:'Switchback 8×8',note:'hard · gets lost in the cold',n:8,start:[0,0],goal:[7,7],hazards:[[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[5,2],[5,3],[5,4],[5,5],[5,6],[5,7]],pMove:.8,acc:{move:.7,scan:.9},gamma:.99,rewards:{survivor:500,move:-10,hazard:-50,scan:-2},init:'near'},
+];
+const clone = o => JSON.parse(JSON.stringify(o));
+function withSteps(cfg){ const w=makeWorld({...cfg,maxSteps:20}); const ms=w.shortest==null?20:Math.min(80,Math.max(20,Math.round(2.5*w.shortest))); return {...cfg,maxSteps:ms}; }
+const ARROW={up:'↑',down:'↓',left:'←',right:'→',scan:'◎'};
+const fmt=(x,d=2)=>(Math.abs(x)<5e-13?0:x).toFixed(d);
+const pct=x=>(x*100).toFixed(x>=0.1||x===0?0:1)+'%';
+const cellTxt=p=>`(${p[0]},${p[1]})`;
+const sgn=x=>(x>0?'+':'')+(Math.round(x*10)/10);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+
+/* ================= state ================= */
+let mode='replay', runId='42', W, frames=[], idx=0, stage='after', sel=[0,0], userSel=false, tool='inspect', cam='orbit', floor='plain';
+let truthOn=true, arrowsOn=false, labOn=true, fogOn=true, pathOn=true, timer=null, mission=null, sandCfg=withSteps(clone(BRIEF)), presetName='brief';
+const replayCache={};
+
+function replayFrames(id){
+  if(replayCache[id]) return replayCache[id];
+  const w=makeWorld(withSteps(BRIEF)); let b=w.initialBelief(), maxDiff=0;
+  const fr=[{k:0,belief:b,true_pos:[...NC.start],cum:0,H:w.entropy(b),pTrue:b[NC.start[0]][NC.start[1]],est:w.argmax(b)}];
+  DATA.runs[id].forEach(s=>{
+    const sc=w.scores(b), u=w.update(b,s.action,s.observation);
+    for(const [r,c] of w.cells) maxDiff=Math.max(maxDiff,Math.abs(u.post[r][c]-s.belief[r][c]));
+    fr.push({k:s.step,action:s.action,outcome:s.outcome,prev_true:s.prev_true,true_pos:s.true_pos,observation:s.observation,prev:b,pred:u.pred,lik:u.lik,un:u.un,eta:u.eta,
+      belief:s.belief,est:s.est_pos,reward:s.reward,cum:s.cum_reward,reached:s.reached,scores:sc,H:w.entropy(s.belief),pTrue:s.belief[s.true_pos[0]][s.true_pos[1]]});
+    b=s.belief;
+  });
+  return replayCache[id]={W:w,frames:fr,maxDiff};
+}
+
+/* ================= three.js ================= */
+const vp=$('vp');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); vp.prepend(renderer.domElement);
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(42,1,0.1,200);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.maxPolarAngle=Math.PI*0.48;
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.75); sun.position.set(-5,12,6); scene.add(sun);
+const col=n=>new THREE.Color(css(n));
+let N=4; const X=c=>c-(N-1)/2, Zc=r=>r-(N-1)/2;
+const M={}; const std=(o={})=>new THREE.MeshStandardMaterial({roughness:.75,metalness:.05,...o});
+['board','surv','sring','robot','eye','wheel','est','arrow','arrowHi','rock','beam'].forEach(k=>M[k]=std());
+M.robot.roughness=.45; M.robot.metalness=.3;
+let worldG=new THREE.Group(); scene.add(worldG);
+let tiles=[], towers={}, labels={}, arrows={}, pickables=[], axisLabels=[];
+
+// survivor
+const surv=new THREE.Group();
+const sBody=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,0.44,14),M.surv); sBody.rotation.z=Math.PI/2; sBody.position.y=0.16; surv.add(sBody);
+const sHead=new THREE.Mesh(new THREE.SphereGeometry(0.11,16,12),M.surv); sHead.position.set(0.27,0.18,0); surv.add(sHead);
+const sRing=new THREE.Mesh(new THREE.TorusGeometry(0.4,0.022,8,40),M.sring); sRing.rotation.x=Math.PI/2; sRing.position.y=0.03; surv.add(sRing);
+const beacon=new THREE.PointLight(0xffa040,0.6,3); beacon.position.y=0.6; surv.add(beacon);
+scene.add(surv);
+// robot
+const robot=new THREE.Group();
+const rb=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.3,0.36),M.robot); rb.position.y=0.26; robot.add(rb);
+const rh=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.2,0.28),M.robot); rh.position.y=0.52; robot.add(rh);
+[-0.07,0.07].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(0.035,10,8),M.eye); e.position.set(x,0.54,0.145); robot.add(e);});
+const ant=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.18,6),M.robot); ant.position.y=0.71; robot.add(ant);
+const antTip=new THREE.Mesh(new THREE.SphereGeometry(0.04,10,8),M.eye); antTip.position.y=0.81; robot.add(antTip);
+[-0.22,0.22].forEach(x=>{const w=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.08,14),M.wheel); w.rotation.z=Math.PI/2; w.position.set(x,0.1,0); robot.add(w);});
+scene.add(robot);
+const est=new THREE.Mesh(new THREE.TorusGeometry(0.44,0.035,8,48),M.est); est.rotation.x=Math.PI/2; est.position.y=0.04; scene.add(est);
+const selM=new THREE.Mesh(new THREE.RingGeometry(0.47,0.51,4,1),new THREE.MeshBasicMaterial({side:THREE.DoubleSide})); selM.rotation.x=-Math.PI/2; selM.rotation.z=Math.PI/4; selM.position.y=0.035; scene.add(selM);
+const pulse=new THREE.Mesh(new THREE.RingGeometry(0.3,0.36,48),new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide})); pulse.rotation.x=-Math.PI/2; pulse.position.y=0.05; pulse.visible=false; scene.add(pulse);
+const readRing=new THREE.Mesh(new THREE.RingGeometry(0.5,0.56,48),new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide})); readRing.rotation.x=-Math.PI/2; readRing.position.y=0.045; readRing.visible=false; scene.add(readRing);
+const truePath=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({transparent:true,opacity:.9}));
+const estPath=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({dashSize:.12,gapSize:.08}));
+scene.add(truePath,estPath);
+const fogTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);})();
+const puffs=[]; let pr=12345; const prand=()=>{pr=(pr*16807)%2147483647;return pr/2147483647;};
+for(let i=0;i<22;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:fogTex,transparent:true,depthWrite:false,opacity:.2})); s.userData={v:(prand()-.5)*0.005,ux:prand(),uz:prand(),uy:prand(),us:prand()}; scene.add(s); puffs.push(s);}
+const arrowGeo=(()=>{const g=new THREE.Group(); return g;})();
+
+function sprite(w,h,sx,sy){const cv=document.createElement('canvas');cv.width=w;cv.height=h;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthTest:false}));sp.scale.set(sx,sy,1);sp.userData.cv=cv;sp.renderOrder=10;return sp;}
+function seeded(n){let s=n;return()=>{s=(s*9301+49297)%233280;return s/233280;};}
+
+function buildScene(w){
+  scene.remove(worldG); worldG.traverse(o=>{if(o.geometry)o.geometry.dispose(); if(o.material&&o.material.map)o.material.map.dispose(); if(o.material&&!Object.values(M).includes(o.material))o.material.dispose&&o.material.dispose();});
+  worldG=new THREE.Group(); scene.add(worldG); N=w.N; tiles=[]; towers={}; labels={}; arrows={}; pickables=[]; axisLabels=[];
+  const board=new THREE.Mesh(new THREE.BoxGeometry(N+0.3,0.2,N+0.3),M.board); board.position.y=-0.16; worldG.add(board);
+  for(const [r,c] of w.cells){
+    const k=w.key(r,c);
+    const t=new THREE.Mesh(new THREE.BoxGeometry(0.94,0.08,0.94),std({roughness:.85})); t.position.set(X(c),-0.02,Zc(r)); t.userData.cell=[r,c]; worldG.add(t); tiles.push(t); pickables.push(t);
+    if(w.isHz(r,c)){
+      const g=new THREE.Group(), rnd=seeded(r*31+c*17+7);
+      for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.DodecahedronGeometry(0.1+rnd()*0.11,0),M.rock); m.position.set((rnd()-.5)*0.6,0.06+rnd()*0.08,(rnd()-.5)*0.6); m.rotation.set(rnd()*3,rnd()*3,0); g.add(m);}
+      const beam=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.07,0.1),M.beam); beam.position.y=0.2; beam.rotation.set(0,0.6,0.25); g.add(beam);
+      g.position.set(X(c),0,Zc(r)); worldG.add(g); continue;
+    }
+    const tw=new THREE.Mesh(new THREE.BoxGeometry(0.6,1,0.6),std({transparent:true,opacity:.8,roughness:.35,metalness:.1}));
+    tw.position.set(X(c),0,Zc(r)); tw.scale.y=0.001; tw.userData={cell:[r,c],h:0,target:0}; worldG.add(tw); towers[k]=tw; pickables.push(tw);
+    const sp=sprite(256,96,0.9,0.34); sp.userData.txt=null; worldG.add(sp); labels[k]=sp;
+    const ag=new THREE.Group(); const shaft=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.02,0.28),M.arrow); shaft.position.z=-0.04; ag.add(shaft);
+    const head=new THREE.Mesh(new THREE.ConeGeometry(0.11,0.18,3),M.arrow); head.rotation.x=Math.PI/2; head.position.z=0.17; ag.add(head);
+    ag.position.set(X(c),0.045,Zc(r)); ag.visible=false; worldG.add(ag); arrows[k]=ag;
+  }
+  for(let i=0;i<N;i++){
+    const a=sprite(128,64,0.52,0.26); a.userData.t='col '+i; a.position.set(X(i),0.02,Zc(N-1)+0.85); worldG.add(a); axisLabels.push(a);
+    const b=sprite(128,64,0.52,0.26); b.userData.t='row '+i; b.position.set(X(0)-0.95,0.02,Zc(i)); worldG.add(b); axisLabels.push(b);
+  }
+  surv.position.set(X(w.GOAL[1]),0,Zc(w.GOAL[0]));
+  puffs.forEach(p=>{const u=p.userData,s=(1.6+u.us*2.2)*N/4; p.scale.set(s,s*0.55,1); p.position.set((u.ux-.5)*(N+2),0.35+u.uy*1.3,(u.uz-.5)*(N+2));});
+  controls.minDistance=N; controls.maxDistance=N*4.5;
+  applyTheme(); setArrows(w); flyCam(true);
+}
+function setArrows(w){ for(const [r,c] of w.cells){ const a=arrows[w.key(r,c)]; if(!a)continue; const p=w.mdpPolicy(r,c); const [dr,dc]=MOVES[p]; a.rotation.y=Math.atan2(dc,dr); a.userData.goal=w.isGoal(r,c);} }
+function drawSpriteText(sp,txt,size,color){const cv=sp.userData.cv,g=cv.getContext('2d');g.clearRect(0,0,cv.width,cv.height);if(txt){g.font=`600 ${size}px "IBM Plex Mono", monospace`;g.textAlign='center';g.textBaseline='middle';g.lineWidth=8;g.strokeStyle=css('--panel');g.strokeText(txt,cv.width/2,cv.height/2+2);g.fillStyle=color;g.fillText(txt,cv.width/2,cv.height/2+2);}sp.material.map.needsUpdate=true;}
+function paintFloor(){
+  if(!W) return; let lo=Infinity,hi=-Infinity;
+  for(const [r,c] of W.safe) if(!W.isGoal(r,c)){lo=Math.min(lo,W.V[r][c]);hi=Math.max(hi,W.V[r][c]);}
+  const fl=col('--floor'), ht=col('--heat');
+  tiles.forEach(t=>{const [r,c]=t.userData.cell;
+    if(W.isHz(r,c)) t.material.color=col('--hazard');
+    else if(W.isGoal(r,c)) t.material.color=col('--warm');
+    else if(floor==='heat') t.material.color=col('--'+W.band(r,c));
+    else if(floor==='value') t.material.color=fl.clone().lerp(ht,hi>lo?(W.V[r][c]-lo)/(hi-lo):0);
+    else t.material.color=fl; });
+}
+function applyTheme(){
+  M.board.color=col('--sunk'); M.surv.color=col('--heat'); M.surv.emissive=col('--heat'); M.surv.emissiveIntensity=.5; M.sring.color=col('--heat'); M.sring.emissive=col('--heat');
+  M.robot.color=col('--truth'); M.eye.color=col('--heat'); M.eye.emissive=col('--heat'); M.wheel.color=col('--fg');
+  M.est.color=col('--belief'); M.est.emissive=col('--belief'); M.est.emissiveIntensity=.6;
+  M.arrow.color=col('--muted'); M.rock.color=col('--hazard'); M.rock.flatShading=true; M.beam.color=col('--muted');
+  selM.material.color=col('--heat'); pulse.material.color=col('--belief');
+  truePath.material.color=col('--truth'); estPath.material.color=col('--belief');
+  Object.values(towers).forEach(t=>{t.material.color=col('--belief');t.material.emissive=col('--belief');t.material.emissiveIntensity=.18;});
+  puffs.forEach(p=>p.material.color=col('--panel'));
+  axisLabels.forEach(a=>drawSpriteText(a,a.userData.t,28,css('--muted')));
+  scene.fog=fogOn?new THREE.Fog(col('--sunk'),N*2.2,N*4.4):null;
+  Object.values(labels).forEach(l=>l.userData.txt=null);
+  paintFloor(); if(frames.length) updateAll();
+}
+
+/* camera */
+let camGoal=null;
+function camDefaults(){ return {orbit:{p:new THREE.Vector3(-0.85*N,1.25*N,1.4*N),t:new THREE.Vector3(0,0.3,0)}, top:{p:new THREE.Vector3(0,2.3*N+1,0.01),t:new THREE.Vector3(0,0,0)}}; }
+function flyCam(instant){ const d=camDefaults(); const g=cam==='top'?d.top:d.orbit; if(cam==='follow'){camGoal=null;return;}
+  if(instant){camera.position.copy(g.p);controls.target.copy(g.t);camGoal=null;} else camGoal={p:g.p,t:g.t}; }
+
+/* ================= world / missions ================= */
+function setWorld(w){ W=w; buildScene(w); }
+function loadReplay(id){
+  stopTimer(); runId=id; const R=replayFrames(id); if(W!==R.W){ frames=[]; setWorld(R.W); }
+  frames=R.frames; userSel=false; robot.position.set(X(NC.start[1]),0,Zc(NC.start[0])); goTo(0,true);
+}
+function newMission(rebuild){
+  stopTimer();
+  if(rebuild){ frames=[]; setWorld(makeWorld(sandCfg)); }
+  mission=makeMission(W, +$('seedIn').value||0); frames=mission.frames; userSel=false;
+  robot.position.set(X(W.START[1]),0,Zc(W.START[0])); goTo(0,true); renderEditor(); clearMC();
+}
+function sandStep(a){
+  if(!mission||mission.done) return;
+  const sc=W.scores(mission.b); const f=mission.step(a||W.choose(sc),sc);
+  if(f){ stage='after'; goTo(frames.length-1); }
+  if(mission.done) stopTimer();
+}
+function setMode(m){
+  mode=m; stopTimer();
+  $('modeReplay').setAttribute('aria-pressed',String(m==='replay')); $('modeSandbox').setAttribute('aria-pressed',String(m==='sandbox'));
+  $('replayBar').hidden=m!=='replay'; $('sandBar').hidden=m!=='sandbox'; $('editor').hidden=m!=='sandbox'; $('tools').hidden=m!=='sandbox';
+  $('mcCard').hidden=m!=='sandbox'; $('nbCard').hidden=m!=='replay';
+  setTool('inspect');
+  if(m==='replay') loadReplay(runId); else newMission(true);
+}
+
+/* ================= stepping & rendering ================= */
+let anim=null;
+function goTo(i,instant){
+  const prevIdx=idx; idx=Math.max(0,Math.min(frames.length-1,i)); const f=frames[idx];
+  if(instant||idx!==prevIdx+1||!f.action){ robot.position.set(X(f.true_pos[1]),0,Zc(f.true_pos[0])); robot.rotation.z=0; anim=null; }
+  else {
+    const from=f.prev_true,to=f.true_pos; let tgt=to;
+    if(f.action!=='scan'&&f.outcome!=='moved'){const [dr,dc]=MOVES[f.action]; tgt=[from[0]+dr,from[1]+dc];}
+    anim={t:0,from,to,tgt,kind:f.action==='scan'?'scan':(f.outcome==='moved'?'move':'bump')};
+    if(f.action!=='scan'){const [dr,dc]=MOVES[f.action]; robot.rotation.y=Math.atan2(dc,dr);}
+    if(f.action==='scan'){pulse.visible=true;pulse.userData.t=0;}
+    readRing.visible=true; readRing.userData.t=0; readRing.material.color=col('--'+f.observation);
+  }
+  if(!userSel) sel=f.est?[...f.est]:W.argmax(f.belief);
+  updateAll();
+}
+function stageGrid(f){ if(!f.action) return f.belief; return stage==='before'?f.prev:stage==='pred'?f.pred:stage==='corr'?f.un:f.belief; }
+function updateAll(){
+  const f=frames[idx], g=stageGrid(f), dense=N>5;
+  const unnorm=stage==='corr'&&f.action;
+  const scale=unnorm?f.eta:1;  // show × sensor heights on the same scale as the posterior so the shape is comparable
+  for(const [r,c] of W.cells){ const k=W.key(r,c), t=towers[k]; if(!t) continue;
+    t.userData.target=g[r][c]*scale;
+    const v=g[r][c], show=labOn&&v>(dense?0.03:0.004);
+    const txt=show?(unnorm?fmt(v,3):pct(v)):'';
+    if(labels[k].userData.txt!==txt){drawSpriteText(labels[k],txt,46,css('--fg'));labels[k].userData.txt=txt;}
+    const a=arrows[k]; a.visible=arrowsOn&&!a.userData.goal;
+    a.children.forEach(m=>m.material=(f.est&&f.est[0]===r&&f.est[1]===c)?M.arrowHi:M.arrow);
+  }
+  M.arrowHi.color=col('--belief'); M.arrowHi.emissive=col('--belief'); M.arrowHi.emissiveIntensity=.4;
+  const e=f.est||W.argmax(f.belief); est.position.x=X(e[1]); est.position.z=Zc(e[0]);
+  const tp=frames.slice(0,idx+1).map(x=>x.true_pos), ep=frames.slice(0,idx+1).map(x=>x.est||W.argmax(x.belief));
+  truePath.geometry.setFromPoints(tp.map((p,i)=>new THREE.Vector3(X(p[1])-0.07,0.06+i*0.003,Zc(p[0])-0.07)));
+  estPath.geometry.setFromPoints(ep.map((p,i)=>new THREE.Vector3(X(p[1])+0.07,0.07+i*0.003,Zc(p[0])+0.07))); estPath.computeLineDistances();
+  truePath.visible=pathOn&&truthOn&&tp.length>1; estPath.visible=pathOn&&ep.length>1;
+  selM.position.x=X(sel[1]); selM.position.z=Zc(sel[0]);
+  renderHUD(f); renderStory(f); renderRead(f); renderBars(f); renderMini(f,g); renderMath(f); renderTimeline(); renderCharts(); renderLog();
+  document.querySelectorAll('#stageSeg button').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.stage===stage)); b.disabled=!f.action;});
+  if(mode==='replay'){ $('bPrev').disabled=$('bFirst').disabled=idx===0; $('bNext').disabled=idx===frames.length-1; }
+  else if(mission) { const done=mission.done; document.querySelectorAll('#sandBar [data-act], #bPlan, #bAuto').forEach(b=>b.disabled=done||!W.reachable()); }
+}
+function renderHUD(f){
+  const total=mode==='replay'?frames.length-1:W.cfg.maxSteps;
+  let s=`<span class="chip">Step <b>${idx}</b>/${total}</span>`;
+  if(f.action) s+=`<span class="chip">Action <b>${f.action.toUpperCase()} ${ARROW[f.action]}</b></span><span class="chip ${f.observation}">Sensor <b>${f.observation.toUpperCase()}</b></span>`;
+  s+=`<span class="chip">Reward <b>${f.action?sgn(f.reward):'0'}</b> · total <b>${sgn(f.cum)}</b></span>`;
+  if(f.action&&stage!=='after') s+=`<span class="chip">Showing <b>${{before:'belief before',pred:'prediction Σ T·b',corr:'× sensor, before ÷ total'}[stage]}</b></span>`;
+  if(f.reached) s+=`<span class="chip good"><b>Survivor reached</b></span>`;
+  $('hud').innerHTML=s;
+}
+function top2(g){const a=[];for(const [r,c] of W.cells)if(g[r][c]>0.005)a.push([g[r][c],[r,c]]);return a.sort((x,y)=>y[0]-x[0]).slice(0,2);}
+function renderStory(f){
+  const el=$('story');
+  if(!f.action){
+    const t=top2(f.belief);
+    if(mode==='replay'){ el.innerHTML=`The robot starts at <b>(0,0)</b> but in the fog it isn't sure: <b>60%</b> (0,0), 15% (0,1), 15% (1,0), 10% (1,1). All four cells read "Cold", so the sensor can't tell them apart yet. Press <b>Next</b> or <b>Play</b> to watch the notebook's run.`; return; }
+    if(!W.reachable()){ el.innerHTML=`<b>The survivor is sealed off.</b> No safe route exists from the start, so no policy can succeed. Remove a hazard with the Hazard tool.`; return; }
+    el.innerHTML=`New mission on a ${N}×${N} sector. The robot starts at ${cellTxt(W.START)} but believes ${t.map(x=>`${cellTxt(x[1])} ${pct(x[0])}`).join(', ')}${t.length<2?'':'…'}. Use <b>Planner step</b> or <b>Autopilot</b> to let it decide, or drive it yourself with the arrow pad. Shortest safe route: <b>${W.shortest} moves</b>.`; return;
+  }
+  const sc=f.scores, best=W.choose(sc), t=top2(f.belief), [b1,c1]=t[0];
+  let s=`It chose <b>${f.action.toUpperCase()}</b> ${f.action===best?`because it scored highest (<span class="k">${fmt(sc[f.action].Q)}</span>)`:`(your choice; the planner preferred <b>${best.toUpperCase()}</b>)`}. `;
+  if(f.action==='scan') s+=`Scan costs −2 and reads the heat ${pct(W.cfg.acc.scan)} correctly. Expected gain in the next decision (value of information): <span class="k">${fmt(sc.scan.voi)}</span>. `;
+  else if(f.outcome==='moved') s+=`The move worked (hidden truth: now at <b>${cellTxt(f.true_pos)}</b>). `;
+  else if(f.outcome==='failed (debris)') s+=`<b>Debris stopped the move</b>; it is still at ${cellTxt(f.true_pos)}. The robot can't feel this, so it keeps about ${pct(1-W.cfg.pMove)} on "I didn't move". `;
+  else if(f.outcome==='blocked-hazard') s+=`That move points into a hazard, so the robot stayed put and lost 10. `;
+  else s+=`That move hits the edge, so the robot stayed put. `;
+  const where={cold:'4 or more steps from the survivor',warm:'2–3 steps from the survivor',hot:'next to the survivor'}[f.observation];
+  const truth=W.band(f.true_pos[0],f.true_pos[1]);
+  s+=`The sensor said <b>${f.observation.toUpperCase()}</b>, which fits cells ${where}${truth===f.observation?'':` (<b>a wrong reading</b>: the true cell is ${truth})`}. `;
+  s+=`Best guess now: <b>${cellTxt(c1)}</b> at <b>${pct(b1)}</b>${t[1]?`, then ${cellTxt(t[1][1])} at ${pct(t[1][0])}`:''}.`;
+  s+=(c1[0]===f.true_pos[0]&&c1[1]===f.true_pos[1])?' That guess is correct.':' That guess is <b>wrong</b> right now.';
+  if(f.reached) s+=` Survivor reached: final score <b>${sgn(f.cum)}</b>.`;
+  else if(mode==='sandbox'&&mission&&mission.done) s+=` Step limit reached without finding the survivor.`;
+  el.innerHTML=s;
+}
+function renderRead(f){
+  const el=$('read');
+  if(!f.action){el.innerHTML=`<dt>True cell</dt><dd>${cellTxt(f.true_pos)}<span class="tag">hidden</span></dd><dt>Best guess</dt><dd>${cellTxt(W.argmax(f.belief))} · ${pct(Math.max(...f.belief.flat()))}</dd><dt>Uncertainty</dt><dd>${fmt(f.H,2)} bits</dd><dt>Total reward</dt><dd>0</dd>`;return;}
+  el.innerHTML=`<dt>Action</dt><dd>${f.action} ${ARROW[f.action]}</dd><dt>Outcome</dt><dd>${f.outcome}</dd>
+  <dt>True cell</dt><dd>${cellTxt(f.prev_true)} → ${cellTxt(f.true_pos)}<span class="tag">hidden</span></dd>
+  <dt>Sensor</dt><dd>${f.observation}</dd><dt>η (normaliser)</dt><dd>${fmt(f.eta,3)}</dd>
+  <dt>Best guess</dt><dd>${cellTxt(f.est)} · ${pct(f.belief[f.est[0]][f.est[1]])}</dd>
+  <dt>P(true cell)</dt><dd>${pct(f.pTrue)}</dd><dt>Uncertainty</dt><dd>${fmt(f.H,2)} bits</dd>
+  <dt>Reward</dt><dd>${sgn(f.reward)} (total ${sgn(f.cum)})</dd><dt>Survivor reached</dt><dd>${f.reached?'yes':'no'}</dd>`;
+}
+function renderBars(f){
+  const sc=f.action?f.scores:W.scores(f.belief), chosen=f.action||W.choose(sc);
+  const qs=ACTIONS.map(a=>sc[a].Q).filter(isFinite), lo=Math.min(0,...qs), hi=Math.max(0,...qs), span=(hi-lo)||1;
+  $('bars').innerHTML=ACTIONS.map(a=>{const q=sc[a].Q,l=(Math.min(0,q)-lo)/span*100,w=Math.abs(q)/span*100;
+    return `<div class="bar${a===chosen?' best':''}"><span>${ARROW[a]} ${a}</span><span class="track"><span class="fill" style="left:${l}%;width:${Math.max(w,1)}%"></span></span><span class="v">${fmt(q,1)}</span></div>`;}).join('');
+  const c=sc[chosen];
+  $('barMeta').innerHTML=(f.action?'Scores the robot saw before acting. ':'Scores for the next action. ')+
+   `For <b>${chosen}</b>: P(reach survivor now) ${pct(c.p_reach)} · hazard-bump risk ${pct(c.p_hazard_block)} · expected reward ${fmt(c.exp_reward,1)}. Scan's value of information: ${fmt(sc.scan.voi)}.`;
+}
+function renderMini(f,g){
+  const el=$('mini'); el.style.gridTemplateColumns=`repeat(${N},1fr)`; el.classList.toggle('dense',N>5);
+  const mx=Math.max(...g.flat()), unnorm=stage==='corr'&&f.action; let h='';
+  for(const [r,c] of W.cells){
+    if(W.isHz(r,c)){h+=`<button class="hz" disabled aria-label="hazard ${r},${c}"></button>`;continue;}
+    const v=g[r][c], a=mx>0?v/mx:0;
+    h+=`<button data-r="${r}" data-c="${c}" class="${sel[0]===r&&sel[1]===c?'sel':''}" style="background:color-mix(in srgb,var(--belief) ${Math.round(a*85)}%,var(--panel));color:${a>0.55?'var(--panel)':'var(--fg)'}" aria-label="cell ${r},${c}">${unnorm?fmt(v,N>5?2:3):(v>0.0005?fmt(v,2):'0')}${truthOn&&f.true_pos[0]===r&&f.true_pos[1]===c?'<span class="tru"></span>':''}${W.isGoal(r,c)?'<span class="sv">S</span>':''}</button>`;
+  }
+  el.innerHTML=h;
+}
+function renderMath(f){
+  const el=$('math'), [r,c]=sel, cell=cellTxt(sel);
+  if(W.isHz(r,c)){el.textContent='Hazard cell: probability is always 0.';return;}
+  if(!f.action){el.innerHTML=`Cell ${cell}\nStarting belief b(s) = <span class="hl">${fmt(f.belief[r][c],3)}</span>\n\nTake a step, then tap any cell to see\nhow its number is recalculated.`;return;}
+  const terms=[];
+  for(const [rr,cc] of W.cells){const b=f.prev[rr][cc]; if(!b)continue; for(const [r2,c2,t] of W.trans(rr,cc,f.action)) if(r2===r&&c2===c) terms.push(`${fmt(t,2)} × ${fmt(b,3)} from ${cellTxt([rr,cc])}`);}
+  const z=f.lik[r][c];
+  el.innerHTML=`Cell ${cell} · ${f.action} · sensor ${f.observation}
+
+1 Before    b(s)   = ${fmt(f.prev[r][c],3)}
+2 Predict   Σ T·b  = ${terms.length?terms.join('\n                 + '):'0  (no way to get here)'}
+                   = <span class="hl">${fmt(f.pred[r][c],3)}</span>
+3 × Sensor  Z(${f.observation}|${cell}) = ${fmt(z,3)}  (true band here: ${W.band(r,c)})
+            ${fmt(f.pred[r][c],3)} × ${fmt(z,3)} = <span class="hl">${fmt(f.un[r][c],4)}</span>
+4 ÷ total   η = 1 / ${fmt(1/f.eta,4)} = ${fmt(f.eta,3)}
+            b′ = ${fmt(f.un[r][c],4)} × ${fmt(f.eta,3)} = <span class="hl">${fmt(f.belief[r][c],3)}</span>`;
+}
+function renderTimeline(){
+  $('timeline').innerHTML=frames.map((f,i)=>`<button class="tl${f.outcome&&f.outcome.startsWith('failed')?' fail':''}${f.reached?' goal':''}" data-i="${i}" aria-current="${i===idx}" aria-label="step ${i}">${i===0?'0':ARROW[f.action]}</button>`).join('');
+}
+function chart(svgId,vals,yMax,yMin,title,unit,color,fill){
+  const svg=$(svgId), Wd=320,H=130,L=36,Rr=10,T=22,B=22, xs=Math.max(frames.length-1, mode==='replay'?frames.length-1:Math.min(W.cfg.maxSteps,Math.max(10,frames.length-1)));
+  const x=i=>L+(Wd-L-Rr)*(xs?i/xs:0), y=v=>T+(H-T-B)*(1-(v-yMin)/((yMax-yMin)||1));
+  const ticks=[yMin,(yMin+yMax)/2,yMax];
+  let s=`<text x="0" y="12" style="font-family:var(--body);font-weight:600;font-size:11px;fill:var(--fg)">${title}</text>`;
+  ticks.forEach(v=>{s+=`<line x1="${L}" x2="${Wd-Rr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-5}" y="${y(v)+3}" text-anchor="end">${unit==='bits'?v.toFixed(1):Math.round(v)}</text>`;});
+  if(yMin<0&&yMax>0) s+=`<line x1="${L}" x2="${Wd-Rr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>`;
+  s+=`<text x="${L}" y="${H-5}">0</text><text x="${Wd-Rr}" y="${H-5}" text-anchor="end">step ${xs}</text>`;
+  const pts=vals.map((v,i)=>[x(i),y(v)]);
+  if(pts.length){
+    const all=pts.map(p=>p.join(',')).join(' '), cur=pts.slice(0,idx+1);
+    if(fill&&cur.length>1) s+=`<polygon points="${x(0)},${y(yMin)} ${cur.map(p=>p.join(',')).join(' ')} ${cur[cur.length-1][0]},${y(yMin)}" fill="${color}" opacity=".15"/>`;
+    s+=`<polyline points="${all}" fill="none" stroke="${color}" stroke-width="1.5" opacity=".3"/>`;
+    s+=`<polyline points="${cur.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/>`;
+    const p=pts[idx]; s+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.8" fill="${color}" stroke="var(--panel)" stroke-width="1.5"/><text x="${Math.min(p[0]+6,Wd-60)}" y="${Math.max(p[1]-6,T+8)}" style="fill:var(--fg)">${unit==='bits'?vals[idx].toFixed(2)+' bits':sgn(vals[idx])}</text>`;
+  }
+  svg.innerHTML=s;
+}
+function renderCharts(){
+  const H=frames.map(f=>f.H), R=frames.map(f=>f.cum), hMax=Math.max(1,Math.ceil(Math.log2(W.safe.length)));
+  chart('chartH',H,hMax,0,'Uncertainty (belief entropy)','bits','var(--belief)',true);
+  const lo=Math.min(-20,...R), hi=Math.max(20,...R); chart('chartR',R,Math.ceil(hi/10)*10,Math.floor(lo/10)*10,'Total reward','pts','var(--heat)',false);
+}
+function renderLog(){
+  const rows=frames.slice(1,idx+1).map(f=>`<tr class="${f.k===idx?'cur':''}"><td>${f.k}</td><td>${ARROW[f.action]} ${f.action}</td><td class="${f.outcome.startsWith('failed')||f.outcome==='blocked-hazard'?'bad':''}">${f.outcome}</td><td>${f.observation}</td><td>${cellTxt(f.est)} ${pct(f.belief[f.est[0]][f.est[1]])}</td><td>${truthOn?cellTxt(f.true_pos):'·'}</td><td class="${f.reward>0?'good':''}">${sgn(f.reward)}</td><td>${sgn(f.cum)}</td></tr>`).reverse().join('');
+  $('log').innerHTML=`<thead><tr><th>#</th><th>Action</th><th>Outcome</th><th>Sensor</th><th>Guess</th><th>Truth</th><th>Rew.</th><th>Total</th></tr></thead><tbody>${rows||'<tr><td colspan="8" style="text-align:left;font-family:var(--body);color:var(--muted)">No steps yet.</td></tr>'}</tbody>`;
+}
+
+/* ================= sandbox editor ================= */
+function renderPresets(){
+  $('presets').innerHTML=PRESETS.map(p=>`<button class="preset" data-preset="${p.name}" aria-pressed="${presetName===p.name}"><span>${p.label}</span><small>${p.note}</small></button>`).join('');
+}
+function renderEditor(){
+  renderPresets(); const c=sandCfg;
+  $('sMove').value=c.pMove; $('oMove').textContent=pct(c.pMove);
+  $('sAccM').value=c.acc.move; $('oAccM').textContent=pct(c.acc.move);
+  $('sAccS').value=c.acc.scan; $('oAccS').textContent=pct(c.acc.scan);
+  $('sGamma').value=c.gamma; $('oGamma').textContent=c.gamma.toFixed(2);
+  $('sRescue').value=c.rewards.survivor; $('oRescue').textContent='+'+c.rewards.survivor;
+  $('oSteps').textContent=c.maxSteps;
+  document.querySelectorAll('#initSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.init===c.init)));
+  const w=[]; const wait=c.rewards.scan/(1-c.gamma);
+  if(!W.reachable()) w.push('<b>No safe route.</b> Hazards seal the survivor off, so every policy fails. Remove a hazard.');
+  else if(W.V[W.START[0]][W.START[1]]<=wait+1e-6) w.push(`<b>Rescue isn't worth it with these numbers.</b> The route needs ${W.shortest} moves, and with γ = ${c.gamma.toFixed(2)} and +${c.rewards.survivor} for the rescue, scanning forever (worth ${fmt(wait,0)}) scores better than going. Raise the rescue reward or γ.`);
+  if(c.acc.scan<=c.acc.move) w.push('Scan is no more accurate than a move reading here, so the planner has no reason to scan.');
+  $('warnings').innerHTML=w.map(x=>`<div class="warn">${x}</div>`).join('');
+}
+function cfgChanged(keepPreset){ if(!keepPreset) presetName=''; sandCfg=withSteps(sandCfg); newMission(true); }
+function setTool(t){ tool=t; document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===t)));
+  controls.enableRotate=t==='inspect';
+  $('hint').textContent= t==='inspect'?'Drag to orbit · scroll to zoom · tap a cell to see its Bayes maths'
+    : t==='hazard'?'Tap or drag across tiles to add or remove hazards':t==='survivor'?'Tap a tile to move the survivor':'Tap a tile to move the start'; }
+function editCell(r,c,paint){
+  const k=r+','+c, hz=sandCfg.hazards.map(p=>p[0]+','+p[1]), isS=(p)=>p[0]===r&&p[1]===c;
+  if(tool==='hazard'){
+    if(isS(sandCfg.start)||isS(sandCfg.goal)) return false;
+    const has=hz.includes(k); const want=paint==null?!has:paint;
+    if(want===has) return false;
+    sandCfg.hazards=want?[...sandCfg.hazards,[r,c]]:sandCfg.hazards.filter(p=>!(p[0]===r&&p[1]===c)); return want;
+  }
+  if(hz.includes(k)) return null;
+  if(tool==='survivor'){ if(isS(sandCfg.start)) return null; sandCfg.goal=[r,c]; return true; }
+  if(tool==='start'){ if(isS(sandCfg.goal)) return null; sandCfg.start=[r,c]; return true; }
+  return null;
+}
+
+/* ================= Monte Carlo ================= */
+function clearMC(){ $('mcT').innerHTML=''; $('mcNote').textContent=''; $('mcProg').hidden=true; }
+function runMC(){
+  const kinds=[['planner','QMDP + Scan · ours'],['qmdp','QMDP only'],['random','Random']], n=200, w=W;
+  const acc={}; kinds.forEach(([k])=>acc[k]={s:0,st:0,rw:0,sc:0,bu:0}); let i=0; const total=n*kinds.length;
+  $('bMC').disabled=true; $('mcProg').hidden=false;
+  (function chunk(){
+    const end=Math.min(total,i+30);
+    for(;i<end;i++){ const [k]=kinds[Math.floor(i/n)], e=runEpisode(w,(i%n)+1,k), a=acc[k]; a.s+=e.reached; a.st+=e.steps; a.rw+=e.reward; a.sc+=e.scans; a.bu+=e.bumps; }
+    $('mcProg').firstElementChild.style.width=(i/total*100)+'%';
+    if(i<total) return setTimeout(chunk,0);
+    $('bMC').disabled=false; $('mcProg').hidden=true;
+    $('mcT').innerHTML=`<thead><tr><th>Policy</th><th>Rescued</th><th>Steps</th><th>Reward</th><th>Scans</th><th>Bumps</th></tr></thead><tbody>`+
+      kinds.map(([k,l])=>{const a=acc[k];return `<tr><td style="font-family:var(--body)">${l}</td><td>${(a.s/n*100).toFixed(1)}%</td><td>${(a.st/n).toFixed(1)}</td><td>${sgn(a.rw/n)}</td><td>${(a.sc/n).toFixed(2)}</td><td>${(a.bu/n).toFixed(2)}</td></tr>`;}).join('')+'</tbody>';
+    const best=w.shortest?`Known-position reference: ${w.shortest} moves ÷ ${pct(w.cfg.pMove)} = ${(w.shortest/w.cfg.pMove).toFixed(1)} expected moves.`:'';
+    $('mcNote').textContent=`Browser simulation, step limit ${w.cfg.maxSteps}. ${best} "Bumps" are moves wasted against a hazard.`;
+  })();
+}
+
+/* ================= events ================= */
+$('modeReplay').onclick=()=>setMode('replay'); $('modeSandbox').onclick=()=>setMode('sandbox');
+$('runSeg').onclick=e=>{const b=e.target.closest('button'); if(!b)return; document.querySelectorAll('#runSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); loadReplay(b.dataset.run);};
+$('bNext').onclick=()=>{stopTimer();stage='after';goTo(idx+1);};
+$('bPrev').onclick=()=>{stopTimer();goTo(idx-1,true);};
+$('bFirst').onclick=()=>{stopTimer();goTo(0,true);};
+$('bPlay').onclick=()=>{ if(timer){stopTimer();return;} if(idx>=frames.length-1) goTo(0,true);
+  $('bPlay').textContent='❚❚ Pause'; timer=setInterval(()=>{ if(idx>=frames.length-1){stopTimer();return;} stage='after'; goTo(idx+1);},1500);};
+$('bAuto').onclick=()=>{ if(timer){stopTimer();return;} $('bAuto').textContent='❚❚ Pause'; timer=setInterval(()=>{ if(!mission||mission.done){stopTimer();return;} sandStep();},900); sandStep(); };
+function stopTimer(){ if(timer){clearInterval(timer);timer=null;} $('bPlay').textContent='▶ Play'; $('bAuto').textContent='▶ Autopilot'; }
+$('bPlan').onclick=()=>{stopTimer();sandStep();};
+$('bReset').onclick=()=>newMission(false);
+$('seedIn').onchange=()=>newMission(false);
+document.querySelectorAll('#sandBar [data-act]').forEach(b=>b.onclick=()=>{stopTimer();sandStep(b.dataset.act);});
+$('timeline').onclick=e=>{const b=e.target.closest('.tl'); if(!b)return; stopTimer(); const i=+b.dataset.i; goTo(i,i!==idx+1);};
+$('stageSeg').onclick=e=>{const b=e.target.closest('button'); if(b&&!b.disabled){stage=b.dataset.stage;updateAll();}};
+$('floorSeg').onclick=e=>{const b=e.target.closest('button'); if(!b)return; floor=b.dataset.floor; document.querySelectorAll('#floorSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x===b))); paintFloor();};
+$('camSeg').onclick=e=>{const b=e.target.closest('button'); if(!b)return; setCam(b.dataset.cam);};
+function setCam(c){ cam=c; document.querySelectorAll('#camSeg button').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.cam===c))); controls.enabled=c!=='follow'; flyCam(false); }
+$('mini').onclick=e=>{const b=e.target.closest('button[data-r]'); if(b){sel=[+b.dataset.r,+b.dataset.c]; userSel=true; updateAll();}};
+$('tTruth').onchange=e=>{truthOn=e.target.checked;updateAll();};
+$('tArrows').onchange=e=>{arrowsOn=e.target.checked;updateAll();};
+$('tLab').onchange=e=>{labOn=e.target.checked;Object.values(labels).forEach(l=>l.userData.txt=null);updateAll();};
+$('tFog').onchange=e=>{fogOn=e.target.checked;applyTheme();};
+$('tPath').onchange=e=>{pathOn=e.target.checked;updateAll();};
+$('tools').onclick=e=>{const b=e.target.closest('button'); if(b) setTool(b.dataset.tool);};
+$('presets').onclick=e=>{const b=e.target.closest('.preset'); if(!b)return; const p=PRESETS.find(x=>x.name===b.dataset.preset); presetName=p.name; sandCfg=clone(p); cfgChanged(true);};
+$('sizeSel').onchange=e=>{const n=+e.target.value; if(!n)return; const big=n>=6;
+  sandCfg={...clone(BRIEF),name:'blank',n,start:[0,0],goal:[n-1,n-1],hazards:[],gamma:big?0.99:(n===5?0.97:0.95),rewards:{...BRIEF.rewards,survivor:big?500:(n===5?200:100)},init:sandCfg.init};
+  e.target.value=''; cfgChanged(false);};
+$('initSeg').onclick=e=>{const b=e.target.closest('button'); if(!b)return; sandCfg.init=b.dataset.init; cfgChanged(true);};
+[['sMove',v=>sandCfg.pMove=v],['sAccM',v=>sandCfg.acc.move=v],['sAccS',v=>sandCfg.acc.scan=v],['sGamma',v=>sandCfg.gamma=v],['sRescue',v=>sandCfg.rewards.survivor=v]].forEach(([id,f])=>{
+  $(id).oninput=e=>{const v=+e.target.value; ({sMove:()=>$('oMove').textContent=pct(v),sAccM:()=>$('oAccM').textContent=pct(v),sAccS:()=>$('oAccS').textContent=pct(v),sGamma:()=>$('oGamma').textContent=v.toFixed(2),sRescue:()=>$('oRescue').textContent='+'+v})[id]();};
+  $(id).onchange=e=>{f(+e.target.value); cfgChanged(false);};
+});
+$('bMC').onclick=runMC;
+document.addEventListener('keydown',e=>{
+  if(['INPUT','SELECT'].includes(e.target.tagName)) return;
+  const k=e.key;
+  if(k==='c'||k==='C'){setCam({orbit:'follow',follow:'top',top:'orbit'}[cam]);return;}
+  if(mode==='replay'){ if(k==='ArrowRight'||k==='n'){stopTimer();goTo(idx+1);} else if(k==='ArrowLeft'){stopTimer();goTo(idx-1,true);} else if(k===' '){e.preventDefault();$('bPlay').click();} else if(k==='r'){stopTimer();goTo(0,true);} return; }
+  const mv={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',s:'scan'}[k];
+  if(mv){e.preventDefault();stopTimer();sandStep(mv);} else if(k==='n'){stopTimer();sandStep();} else if(k===' '){e.preventDefault();$('bAuto').click();} else if(k==='r'){newMission(false);}
+  else if('1234'.includes(k)&&k) setTool(['inspect','hazard','survivor','start'][+k-1]);
+});
+// picking & painting
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2(); let down=null, paint=null, painted=false;
+function pick(e){const rc=renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1); ray.setFromCamera(ptr,camera); const h=ray.intersectObjects(pickables)[0]; return h?h.object.userData.cell:null;}
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]; paint=null; painted=false;
+  if(mode==='sandbox'&&tool==='hazard'){const c=pick(e); if(c){const r=editCell(c[0],c[1],null); if(r!=null){paint=r;painted=true;stopTimer();setWorld(makeWorld(withSteps(sandCfg)));}}}});
+renderer.domElement.addEventListener('pointermove',e=>{ if(!down||paint==null) return; const c=pick(e); if(c){const r=editCell(c[0],c[1],paint); if(r!=null){painted=true; setWorld(makeWorld(withSteps(sandCfg)));}}});
+renderer.domElement.addEventListener('pointerup',e=>{ const moved=down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>5;
+  if(painted){ presetName=''; cfgChanged(false); }
+  else if(down&&!moved){ const c=pick(e);
+    if(c){ if(mode==='sandbox'&&(tool==='survivor'||tool==='start')){ if(editCell(c[0],c[1])) {presetName=''; cfgChanged(false);} }
+      else if(!W.isHz(c[0],c[1])){ sel=c; userSel=true; updateAll(); } } }
+  down=null; paint=null; painted=false; });
+
+/* ================= loop ================= */
+function resize(){const w=vp.clientWidth,h=vp.clientHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(vp); resize();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches; let last=performance.now();
+function loop(){ const now=performance.now(), dt=Math.min(0.05,(now-last)/1000); last=now; const T=now/1000;
+  const maxH=2.4, k=reduce?1:Math.min(1,dt*6);
+  for(const key in towers){ const t=towers[key]; t.userData.h+=(t.userData.target-t.userData.h)*k; const h=Math.max(0.001,t.userData.h*maxH); t.scale.y=h; t.position.y=h/2+0.02; t.visible=t.userData.h>0.002;
+    const l=labels[key]; l.position.set(t.position.x,h+0.3,t.position.z); l.visible=labOn&&!!l.userData.txt; }
+  if(anim){ anim.t=Math.min(1,anim.t+(reduce?1:dt*1.7)); const e=anim.t<.5?2*anim.t*anim.t:1-Math.pow(-2*anim.t+2,2)/2;
+    if(anim.kind==='move'){robot.position.x=X(anim.from[1]+(anim.to[1]-anim.from[1])*e); robot.position.z=Zc(anim.from[0]+(anim.to[0]-anim.from[0])*e); robot.position.y=Math.sin(Math.PI*anim.t)*0.08;}
+    else if(anim.kind==='bump'){const b=Math.sin(Math.PI*anim.t)*0.28; robot.position.x=X(anim.from[1]+(anim.tgt[1]-anim.from[1])*b); robot.position.z=Zc(anim.from[0]+(anim.tgt[0]-anim.from[0])*b); robot.rotation.z=Math.sin(anim.t*Math.PI*6)*0.08*(1-anim.t);}
+    if(anim.t>=1){robot.position.set(X(anim.to[1]),0,Zc(anim.to[0]));robot.rotation.z=0;anim=null;} }
+  robot.visible=truthOn;
+  const at=truthOn?robot.position:est.position;
+  if(pulse.visible){pulse.userData.t+=reduce?1:dt*0.9; const p=pulse.userData.t,s=1+p*5; pulse.position.x=at.x; pulse.position.z=at.z; pulse.scale.set(s,s,1); pulse.material.opacity=Math.max(0,0.8*(1-p)); if(p>=1)pulse.visible=false;}
+  if(readRing.visible){readRing.userData.t+=reduce?1:dt*1.4; const p=readRing.userData.t,s=1+p*1.2; readRing.position.x=at.x; readRing.position.z=at.z; readRing.scale.set(s,s,1); readRing.material.opacity=Math.max(0,0.9*(1-p)); if(p>=1)readRing.visible=false;}
+  sRing.scale.setScalar(1+Math.sin(T*2.4)*0.08); M.sring.emissiveIntensity=.6+Math.sin(T*2.4)*.4; M.eye.emissiveIntensity=.5+Math.sin(T*5)*.5;
+  puffs.forEach(p=>{p.visible=fogOn; p.position.x+=p.userData.v*(reduce?0:1); const lim=(N+2)/2; if(p.position.x>lim)p.position.x=-lim; if(p.position.x<-lim)p.position.x=lim;});
+  if(cam==='follow'){ const tgt=new THREE.Vector3(at.x,0.3,at.z), want=tgt.clone().add(new THREE.Vector3(-2.2,3.8,4.4)); camera.position.lerp(want,reduce?1:Math.min(1,dt*3)); controls.target.lerp(tgt,reduce?1:Math.min(1,dt*3)); camera.lookAt(controls.target); }
+  else if(camGoal){ const s=reduce?1:Math.min(1,dt*4); camera.position.lerp(camGoal.p,s); controls.target.lerp(camGoal.t,s); if(camera.position.distanceTo(camGoal.p)<0.02) camGoal=null; }
+  if(cam!=='follow') controls.update(); renderer.render(scene,camera); requestAnimationFrame(loop);
+}
+
+/* ================= static panels & boot ================= */
+(function(){
+  $('evalT').innerHTML=`<thead><tr><th>Policy</th><th>Rescued</th><th>Steps</th><th>Reward</th><th>Scans</th></tr></thead><tbody>`+DATA.evaluation.rows.map(r=>`<tr><td style="font-family:var(--body)">${r.policy.replace(' (policy model)','').replace(' (ours)',' · ours')}</td><td>${(r['success rate']*100).toFixed(1)}%</td><td>${r['mean steps'].toFixed(1)}</td><td>${sgn(r['mean reward'])}</td><td>${r['mean scans'].toFixed(2)}</td></tr>`).join('')+'</tbody>';
+  const R42=replayFrames('42'), R19=replayFrames('19'); let dq=0;
+  for(const k in DATA.q_mdp) for(const a in DATA.q_mdp[k]) dq=Math.max(dq,Math.abs(DATA.q_mdp[k][a]-R42.W.Q[k][a]));
+  $('verify').innerHTML=`Checked live in your browser against the notebook (pomdp_py): value-iteration Q-values differ by at most <b>${dq.toExponential(1)}</b>; beliefs for seeds 42 and 19 differ by at most <b>${Math.max(R42.maxDiff,R19.maxDiff).toExponential(1)}</b>. Rounding only.`;
+})();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+setMode('replay'); requestAnimationFrame(loop);
+if(document.fonts) document.fonts.ready.then(applyTheme);
+</script>
+
+</body>
+</html>

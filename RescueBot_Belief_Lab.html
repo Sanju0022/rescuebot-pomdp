@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RescueBot Belief Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: field-instrument console — 3D search grid on the left, readouts on the right; stacks on phones */
+:root{
+  --bg:#e9eef0; --panel:#f7f9f9; --sunk:#dfe6e8; --fg:#15232a; --muted:#56686f; --line:#c8d3d6;
+  --belief:#0f8296; --belief-soft:#0f829622; --heat:#c9680c; --hazard:#bf3a2e; --truth:#27356f; --ok:#2f7d4f;
+  --cold:#9db5c2; --warm:#e2b56a; --hot:#df7a3d; --floor:#cfd8db;
+  --display:"Chakra Petch", "Segoe UI", system-ui, sans-serif;
+  --body:"IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f171a; --panel:#152024; --sunk:#0b1215; --fg:#e1eaec; --muted:#8ea1a6; --line:#26363b;
+  --belief:#3cc2d5; --belief-soft:#3cc2d522; --heat:#f0942f; --hazard:#e2584a; --truth:#9fb0ff; --ok:#5fc287;
+  --cold:#4a6574; --warm:#a07a3a; --hot:#b4582a; --floor:#22313a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f171a; --panel:#152024; --sunk:#0b1215; --fg:#e1eaec; --muted:#8ea1a6; --line:#26363b;
+  --belief:#3cc2d5; --belief-soft:#3cc2d522; --heat:#f0942f; --hazard:#e2584a; --truth:#9fb0ff; --ok:#5fc287;
+  --cold:#4a6574; --warm:#a07a3a; --hot:#b4582a; --floor:#22313a; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+.wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(26px,3.4vw,38px);letter-spacing:.01em;margin:0;line-height:1.05}
+h1 .tag{color:var(--heat)}
+.sub{color:var(--muted);margin:4px 0 0;max-width:62ch}
+h2{font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin:0;color:var(--muted)}
+.seg{display:flex;flex-wrap:wrap;background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{font:500 13px var(--body);border:0;background:transparent;color:var(--fg);padding:7px 12px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--panel);box-shadow:0 1px 0 var(--line),0 0 0 1px var(--line);font-weight:600}
+.seg button:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--heat);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.viewport{position:relative;height:clamp(340px,52vw,600px);background:radial-gradient(ellipse at 50% 35%,var(--panel),var(--sunk))}
+.viewport canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.hud{position:absolute;left:12px;top:12px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none;max-width:calc(100% - 24px)}
+.chip{font:500 12px var(--mono);background:color-mix(in srgb,var(--panel) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--fg)}
+.chip b{font-weight:600}
+.chip.obs-cold{border-color:var(--cold)} .chip.obs-warm{border-color:var(--warm)} .chip.obs-hot{border-color:var(--hot);color:var(--heat)}
+.hint{position:absolute;right:12px;bottom:10px;font:12px var(--body);color:var(--muted);pointer-events:none}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 14px;border-top:1px solid var(--line)}
+.btn{font:500 13px var(--body);border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--heat);border-color:var(--heat);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.toggles{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
+.toggles label{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.timeline{display:flex;flex-wrap:wrap;gap:4px;padding:0 14px 14px}
+.tl{font:500 12px var(--mono);min-width:34px;height:30px;border-radius:6px;border:1px solid var(--line);background:var(--sunk);color:var(--muted);cursor:pointer}
+.tl[aria-current="true"]{background:var(--belief);border-color:var(--belief);color:var(--panel)}
+.tl.fail{box-shadow:inset 0 -3px 0 var(--hazard)} .tl.goal{box-shadow:inset 0 -3px 0 var(--heat)}
+.manual{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:12px 14px;border-top:1px solid var(--line);background:var(--sunk)}
+.pad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,36px);gap:4px}
+.pad .btn{justify-content:center;padding:0;font-family:var(--mono)}
+.pad [data-act="up"]{grid-column:2}
+.pad [data-act="left"]{grid-column:1;grid-row:2} .pad [data-act="down"]{grid-column:2;grid-row:2} .pad [data-act="right"]{grid-column:3;grid-row:2}
+.sugg{font-size:13px;color:var(--muted)} .sugg b{color:var(--fg)}
+input[type=number]{width:72px;font:13px var(--mono);padding:6px 8px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+.side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.story{font-size:15px;line-height:1.55;margin:0}
+.story b{font-weight:600}
+.story .k{font-family:var(--mono);font-size:13.5px}
+dl.read{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:14px}
+dl.read dt{color:var(--muted)} dl.read dd{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.hidden-tag{font:500 10.5px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--truth);border:1px solid var(--truth);border-radius:4px;padding:0 4px;margin-left:6px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:62px 1fr 56px;align-items:center;gap:8px;font:13px var(--mono);font-variant-numeric:tabular-nums}
+.bar .track{height:12px;background:var(--sunk);border-radius:3px;position:relative;overflow:hidden}
+.bar .fill{position:absolute;top:0;bottom:0;background:var(--muted);opacity:.55;border-radius:3px}
+.bar.best .fill{background:var(--heat);opacity:1}
+.bar.best span:first-child{color:var(--heat);font-weight:600}
+.bar .v{text-align:right}
+.meta{font-size:12.5px;color:var(--muted);font-family:var(--mono)}
+.math{font:13px/1.7 var(--mono);background:var(--sunk);border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre;font-variant-numeric:tabular-nums}
+.math .hl{color:var(--heat);font-weight:500}
+.mini{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;max-width:340px}
+.mini button{aspect-ratio:1.35;border-radius:6px;border:1px solid var(--line);font:500 12.5px var(--mono);color:var(--fg);cursor:pointer;position:relative;background:var(--panel)}
+.mini button.hz{background:repeating-linear-gradient(45deg,var(--hazard) 0 4px,transparent 4px 9px);color:var(--panel);cursor:default}
+.mini button.sel{outline:2px solid var(--heat);outline-offset:1px}
+.mini button .tru{position:absolute;top:2px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--truth)}
+.mini button .sv{position:absolute;bottom:2px;right:4px;font-size:9px;color:var(--heat)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font:600 11.5px var(--body);color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+td{font-family:var(--mono)}
+.tscroll{overflow-x:auto}
+.verify{font-size:13px;color:var(--muted)} .verify b{color:var(--ok)}
+.foot{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px}
+@media (max-width:980px){.foot{grid-template-columns:minmax(0,1fr)}}
+.small{font-size:13px;color:var(--muted);margin:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>RescueBot <span class="tag">Belief Lab</span></h1>
+    <p class="sub">A foggy 4×4 search grid. The robot can't see where it is, only noisy heat readings. The cyan towers are its belief: taller means "I'm more likely here".</p>
+  </div>
+  <div class="seg" role="group" aria-label="Choose a run">
+    <button id="m42" aria-pressed="true">Notebook run · seed 42</button>
+    <button id="m19" aria-pressed="false">Seed 19 · uses Scan</button>
+    <button id="mYou" aria-pressed="false">Drive it yourself</button>
+  </div>
+</header>
+
+<div class="grid">
+  <section class="stage" aria-label="3D grid">
+    <div class="viewport" id="vp">
+      <div class="hud" id="hud"></div>
+      <div class="hint">Drag to orbit · scroll to zoom · tap a cell to see its Bayes maths</div>
+    </div>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Bayes stage" id="stageSeg">
+        <button data-stage="before" aria-pressed="false">1 · Before</button>
+        <button data-stage="pred" aria-pressed="false">2 · Predict</button>
+        <button data-stage="corr" aria-pressed="false">3 · × Sensor</button>
+        <button data-stage="after" aria-pressed="true">4 · After (÷ total)</button>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="tTruth" checked> Show hidden true robot</label>
+        <label><input type="checkbox" id="tFog" checked> Fog</label>
+        <label><input type="checkbox" id="tLab" checked> % labels</label>
+        <label><input type="checkbox" id="tHeat"> Heat map on floor</label>
+      </div>
+    </div>
+    <div class="toolbar" id="replayBar">
+      <button class="btn" id="bFirst" aria-label="First step">⏮</button>
+      <button class="btn" id="bPrev" aria-label="Previous step">◀ Back</button>
+      <button class="btn primary" id="bPlay">▶ Play</button>
+      <button class="btn" id="bNext" aria-label="Next step">Next ▶</button>
+      <span class="small" id="runNote"></span>
+    </div>
+    <div class="timeline" id="timeline" aria-label="Steps"></div>
+    <div class="manual" id="manualBar" hidden>
+      <div class="pad" role="group" aria-label="Choose an action">
+        <button class="btn" data-act="up" aria-label="Move up">↑</button>
+        <button class="btn" data-act="left" aria-label="Move left">←</button>
+        <button class="btn" data-act="down" aria-label="Move down">↓</button>
+        <button class="btn" data-act="right" aria-label="Move right">→</button>
+      </div>
+      <button class="btn" data-act="scan">◎ Scan (−2)</button>
+      <button class="btn primary" id="bPlanner">Do planner's choice</button>
+      <span class="sugg" id="sugg"></span>
+      <span style="flex:1"></span>
+      <label class="small" for="seedIn">Seed</label><input type="number" id="seedIn" value="7" min="0">
+      <button class="btn" id="bReset">Restart</button>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>What this is telling you</h2>
+      <p class="story" id="story"></p>
+    </div>
+    <div class="card">
+      <h2>This step</h2>
+      <dl class="read" id="read"></dl>
+    </div>
+    <div class="card">
+      <h2>Why this action · planner scores</h2>
+      <div class="bars" id="bars"></div>
+      <p class="meta" id="barMeta"></p>
+    </div>
+    <div class="card">
+      <h2>Bayes update for one cell</h2>
+      <div class="mini" id="mini"></div>
+      <div class="legend"><span><i style="background:var(--belief)"></i>belief</span><span><i style="background:var(--truth);border-radius:50%"></i>true cell</span><span><i style="background:var(--hazard)"></i>hazard</span><span style="color:var(--heat)">S = survivor</span></div>
+      <div class="math" id="math"></div>
+    </div>
+  </aside>
+</div>
+
+<div class="foot">
+  <div class="card">
+    <h2>How it works in one line each</h2>
+    <dl class="read" style="grid-template-columns:auto 1fr;font-family:var(--body)">
+      <dt>Transition T</dt><dd style="font-family:var(--body)">Move succeeds 80%, debris leaves the robot in place 20%. Walls and hazards block the move.</dd>
+      <dt>Sensor Z</dt><dd style="font-family:var(--body)">Hot ≤ 1 step from survivor, Warm 2–3, Cold ≥ 4. Correct 70% after a move, 90% after Scan.</dd>
+      <dt>Belief update</dt><dd style="font-family:var(--body)">b′(s′) = η · Z(o|s′,a) · Σ T(s′|s,a) b(s). Use the four stage buttons to watch each part.</dd>
+      <dt>Planner</dt><dd style="font-family:var(--body)">Moves: value iteration Q-values averaged over the belief (QMDP). Scan: picked only when its value of information beats its cost. Approximate, not the optimal POMDP policy.</dd>
+      <dt>Rewards</dt><dd style="font-family:var(--body)">+100 survivor (once), −10 move, −2 scan, −50 hazard (never happens: hazards are blocked).</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>500 simulated runs (from the notebook)</h2>
+    <div class="tscroll"><table id="evalT"></table></div>
+    <p class="small">If the robot knew its cell it would need 7.5 moves on average (≈ +25 reward). The gap is the cost of fog.</p>
+    <p class="verify" id="verify"></p>
+  </div>
+</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const DATA = {"config":{"grid":4,"start":[0,0],"survivor":[3,3],"hazards":[[1,2],[2,1]],"p_move":0.8,"sensor":{"move":0.7,"scan":0.9},"gamma":0.95,"rewards":{"survivor":100,"move":-10,"hazard":-50,"scan":-2},"initial_belief":[[0,0,0.6],[0,1,0.15],[1,0,0.15],[1,1,0.1]]},"q_mdp":{"0,0":{"up":-2.134790917,"down":8.2791674558,"left":-2.134790917,"right":8.2791674558,"scan":5.865209083},"0,1":{"up":10.882657049,"down":0.4686986762,"left":0.4686986762,"right":21.9817442621,"scan":18.882657049},"0,2":{"up":24.7565160654,"down":24.7565160654,"left":13.6574288523,"right":36.5858063846,"scan":32.7565160654},"0,3":{"up":39.5431289645,"down":52.1506620678,"left":27.7138386452,"right":39.5431289645,"scan":47.5431289645},"1,0":{"up":0.4686986762,"down":21.9817442621,"left":10.882657049,"right":0.4686986762,"scan":18.882657049},"1,1":{"up":8.2791674558,"down":-2.134790917,"left":8.2791674558,"right":-2.134790917,"scan":5.865209083},"1,3":{"up":42.6950122403,"down":68.7395214144,"left":55.3025453437,"right":55.3025453437,"scan":63.3025453437},"2,0":{"up":13.6574288523,"down":36.5858063846,"left":24.7565160654,"right":24.7565160654,"scan":32.7565160654},"2,2":{"up":55.3025453437,"down":68.7395214144,"left":55.3025453437,"right":68.7395214144,"scan":63.3025453437},"2,3":{"up":58.6617893614,"down":86.4197530864,"left":58.6617893614,"right":72.0987654321,"scan":80.0987654321},"3,0":{"up":27.7138386452,"down":39.5431289645,"left":39.5431289645,"right":52.1506620678,"scan":47.5431289645},"3,1":{"up":55.3025453437,"down":55.3025453437,"left":42.6950122403,"right":68.7395214144,"scan":63.3025453437},"3,2":{"up":58.6617893614,"down":72.0987654321,"left":58.6617893614,"right":86.4197530864,"scan":80.0987654321},"3,3":{"up":0.0,"down":0.0,"left":0.0,"right":0.0,"scan":0.0}},"runs":{"42":[{"step":1,"action":"down","outcome":"moved","prev_true":[0,0],"true_pos":[1,0],"observation":"cold","belief":[[0.12,0.03,0.0,0.0],[0.51,0.22,0.0,0.0],[0.12,0.0,0.0,0.0],[0.0,0.0,0.0,0.0]],"est_pos":[1,0],"reward":-10.0,"cum_reward":-10.0,"reached":false},{"step":2,"action":"down","outcome":"moved","prev_true":[1,0],"true_pos":[2,0],"observation":"cold","belief":[[0.025957972806,0.006489493201,0.0,0.0],[0.214153275649,0.26390605686,0.0,0.0],[0.467243510507,0.0,0.0,0.0],[0.022249690977,0.0,0.0,0.0]],"est_pos":[2,0],"reward":-10.0,"cum_reward":-20.0,"reached":false},{"step":3,"action":"down","outcome":"moved","prev_true":[2,0],"true_pos":[3,0],"observation":"warm","belief":[[0.002117148906,0.000529287227,0.0,0.0],[0.0259350741,0.109738884968,0.0,0.0],[0.107974594213,0.0,0.0,0.0],[0.753705010586,0.0,0.0,0.0]],"est_pos":[3,0],"reward":-10.0,"cum_reward":-30.0,"reached":false},{"step":4,"action":"right","outcome":"failed (debris)","prev_true":[3,0],"true_pos":[3,0],"observation":"warm","belief":[[0.000112507032,0.000478154885,0.000112507032,0.0],[0.001378211138,0.034670916932,0.0,0.0],[0.028689293081,0.0,0.0,0.0],[0.18691168198,0.74764672792,0.0,0.0]],"est_pos":[3,1],"reward":-10.0,"cum_reward":-40.0,"reached":false},{"step":5,"action":"right","outcome":"moved","prev_true":[3,0],"true_pos":[3,1],"observation":"warm","belief":[[1.0072488e-05,8.3098029e-05,0.00018130479,0.000188019782],[0.000123387982,0.016013577714,0.0,0.0],[0.012842422635,0.0,0.0,0.0],[0.078090882943,0.624727063545,0.267740170091,0.0]],"est_pos":[3,1],"reward":-10.0,"cum_reward":-50.0,"reached":false},{"step":6,"action":"right","outcome":"moved","prev_true":[3,1],"true_pos":[3,2],"observation":"hot","belief":[[5.28151e-07,6.469848e-06,2.6935694e-05,8.7320942e-05],[6.469848e-06,0.004224238615,0.0,0.0],[0.003366961742,0.0,0.0,0.0],[0.004094694946,0.049136339348,0.676989564345,0.262060476521]],"est_pos":[3,2],"reward":-10.0,"cum_reward":-60.0,"reached":false},{"step":7,"action":"right","outcome":"moved","prev_true":[3,2],"true_pos":[3,3],"observation":"hot","belief":[[2.3027e-08,3.74182e-07,2.302657e-06,2.3732719e-05],[2.82075e-07,0.000921980044,0.0,0.0],[0.000733971934,0.0,0.0,0.0],[0.000178522442,0.002856359077,0.177729009258,0.817553442586]],"est_pos":[3,3],"reward":90.0,"cum_reward":30.0,"reached":true}],"19":[{"step":1,"action":"down","outcome":"moved","prev_true":[0,0],"true_pos":[1,0],"observation":"warm","belief":[[0.12,0.03,0.0,0.0],[0.51,0.22,0.0,0.0],[0.12,0.0,0.0,0.0],[0.0,0.0,0.0,0.0]],"est_pos":[1,0],"reward":-10.0,"cum_reward":-10.0,"reached":false},{"step":2,"action":"down","outcome":"moved","prev_true":[1,0],"true_pos":[2,0],"observation":"cold","belief":[[0.025957972806,0.006489493201,0.0,0.0],[0.214153275649,0.26390605686,0.0,0.0],[0.467243510507,0.0,0.0,0.0],[0.022249690977,0.0,0.0,0.0]],"est_pos":[2,0],"reward":-10.0,"cum_reward":-20.0,"reached":false},{"step":3,"action":"down","outcome":"moved","prev_true":[2,0],"true_pos":[3,0],"observation":"hot","belief":[[0.005191594561,0.00129789864,0.0,0.0],[0.063597033375,0.269097651422,0.0,0.0],[0.264771322621,0.0,0.0,0.0],[0.396044499382,0.0,0.0,0.0]],"est_pos":[3,0],"reward":-10.0,"cum_reward":-30.0,"reached":false},{"step":4,"action":"scan","outcome":"scan","prev_true":[3,0],"true_pos":[3,0],"observation":"warm","belief":[[0.000671376962,0.000167844241,0.0,0.0],[0.008224367787,0.034799705873,0.0,0.0],[0.034240225071,0.0,0.0,0.0],[0.921896480066,0.0,0.0,0.0]],"est_pos":[3,0],"reward":-2.0,"cum_reward":-32.0,"reached":false},{"step":5,"action":"right","outcome":"moved","prev_true":[3,0],"true_pos":[3,1],"observation":"warm","belief":[[3.0654473e-05,0.00013028151,3.0654473e-05,0.0],[0.000375517294,0.009446686762,0.0,0.0],[0.007816890615,0.0,0.0,0.0],[0.196433862975,0.785735451898,0.0,0.0]],"est_pos":[3,1],"reward":-10.0,"cum_reward":-42.0,"reached":false},{"step":6,"action":"right","outcome":"moved","prev_true":[3,1],"true_pos":[3,2],"observation":"hot","belief":[[1.855135e-06,1.5304864e-05,3.339243e-05,7.42054e-06],[2.2725404e-05,0.002949355433,0.0,0.0],[0.002365297103,0.0,0.0,0.0],[0.011887704969,0.095101639754,0.887615304369,0.0]],"est_pos":[3,2],"reward":-10.0,"cum_reward":-52.0,"reached":false},{"step":7,"action":"right","outcome":"moved","prev_true":[3,2],"true_pos":[3,3],"observation":"hot","belief":[[8.184e-08,1.002542e-06,4.17385e-06,7.529299e-06],[1.002542e-06,0.000654571576,0.0,0.0],[0.000521731288,0.0,0.0,0.0],[0.000524432015,0.006293184176,0.261050602861,0.73094168801]],"est_pos":[3,3],"reward":90.0,"cum_reward":38.0,"reached":true}]},"evaluation":{"n_runs":500,"rows":[{"policy":"QMDP + scan lookahead (ours)","success rate":0.99,"mean steps":8.812,"mean reward":13.376,"mean scans":0.312,"mean hazard bumps":0.418},{"policy":"QMDP only (never scans)","success rate":0.988,"mean steps":8.8,"mean reward":10.8,"mean scans":0.0,"mean hazard bumps":0.55},{"policy":"Random (policy model)","success rate":0.024,"mean steps":19.87,"mean reward":-165.612,"mean scans":3.836,"mean hazard bumps":1.804}]}};
+// ===== RescueBot POMDP model (mirrors the notebook exactly) =====
+function makeModel(D) {
+  const C = D.config, N = C.grid;
+  const HZ = new Set(C.hazards.map(p => p[0] + ',' + p[1]));
+  const GOAL = C.survivor;
+  const ACTIONS = ['up', 'down', 'left', 'right', 'scan'];
+  const MOVES = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] };
+  const OBS = ['cold', 'warm', 'hot'];
+  const key = (r, c) => r + ',' + c;
+  const isHz = (r, c) => HZ.has(key(r, c));
+  const isGoal = (r, c) => r === GOAL[0] && c === GOAL[1];
+  const inGrid = (r, c) => r >= 0 && r < N && c >= 0 && c < N;
+  const zeros = () => Array.from({ length: N }, () => Array(N).fill(0));
+  const band = (r, c) => { const d = Math.abs(r - GOAL[0]) + Math.abs(c - GOAL[1]); return d <= 1 ? 'hot' : d <= 3 ? 'warm' : 'cold'; };
+
+  function intended(r, c, a) {
+    if (a === 'scan') return [r, c];
+    const [dr, dc] = MOVES[a]; const t = [r + dr, c + dc];
+    if (!inGrid(t[0], t[1]) || isHz(t[0], t[1])) return [r, c];
+    return t;
+  }
+  // list of [r2,c2,prob] for T(.|s,a)
+  function trans(r, c, a) {
+    if (isGoal(r, c)) return [[r, c, 1]];
+    const [tr, tc] = intended(r, c, a);
+    if (tr === r && tc === c) return [[r, c, 1]];
+    return [[tr, tc, C.p_move], [r, c, 1 - C.p_move]];
+  }
+  function reward(r, c, a, r2, c2) {
+    if (isGoal(r, c)) return 0;
+    let x = a === 'scan' ? C.rewards.scan : C.rewards.move;
+    if (isHz(r2, c2)) x += C.rewards.hazard;
+    if (isGoal(r2, c2)) x += C.rewards.survivor;
+    return x;
+  }
+  function Z(o, r, c, a) {
+    const acc = C.sensor[a === 'scan' ? 'scan' : 'move'];
+    return o === band(r, c) ? acc : (1 - acc) / 2;
+  }
+  function initialBelief() {
+    const b = zeros(); C.initial_belief.forEach(([r, c, v]) => b[r][c] = v); return b;
+  }
+  function predict(b, a) {
+    const p = zeros();
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (!b[r][c]) continue;
+      for (const [r2, c2, t] of trans(r, c, a)) p[r2][c2] += t * b[r][c];
+    }
+    return p;
+  }
+  function likelihood(o, a) { const L = zeros(); for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) L[r][c] = Z(o, r, c, a); return L; }
+  // full Bayes update with every intermediate
+  function update(b, a, o) {
+    const pred = predict(b, a), lik = likelihood(o, a), un = zeros();
+    let tot = 0;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { un[r][c] = lik[r][c] * pred[r][c]; tot += un[r][c]; }
+    const eta = 1 / tot, post = un.map(row => row.map(v => v * eta));
+    return { pred, lik, un, eta, post, pObs: tot };
+  }
+  const Q = D.q_mdp;
+  const qmdpOf = (b, a) => { let s = 0; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (b[r][c] > 0) s += b[r][c] * Q[key(r, c)][a]; return s; };
+  const qmdpValue = b => Math.max(...['up', 'down', 'left', 'right'].map(a => qmdpOf(b, a)));
+  function scores(b) {
+    const out = {}, vNow = qmdpValue(b);
+    for (const a of ACTIONS) {
+      let er = 0, pr = 0, ph = 0;
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+        const bs = b[r][c]; if (!bs) continue;
+        if (a !== 'scan') { const [dr, dc] = MOVES[a]; if (isHz(r + dr, c + dc)) ph += bs; }
+        for (const [r2, c2, t] of trans(r, c, a)) {
+          er += bs * t * reward(r, c, a, r2, c2);
+          if (isGoal(r2, c2) && !isGoal(r, c)) pr += bs * t;
+        }
+      }
+      let q, voi = 0;
+      if (a === 'scan') {
+        let fut = 0;
+        for (const o of OBS) { const u = update(b, a, o); fut += u.pObs * qmdpValue(u.post); }
+        voi = fut - vNow; q = er + C.gamma * fut;
+      } else q = qmdpOf(b, a);
+      out[a] = { Q: q, exp_reward: er, p_reach: pr, p_hazard_block: ph, voi };
+    }
+    return out;
+  }
+  function choose(sc) { // first-in-order wins ties (same as Python max)
+    let best = ACTIONS[0];
+    for (const a of ACTIONS) if (sc[a].Q > sc[best].Q + 1e-9) best = a;
+    return best;
+  }
+  function argmax(b) { let br = 0, bc = 0; for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (b[r][c] > b[br][bc] + 1e-12) { br = r; bc = c; } return [br, bc]; }
+  return { N, ACTIONS, OBS, MOVES, GOAL, isHz, isGoal, band, intended, trans, reward, Z, initialBelief, predict, likelihood, update, scores, choose, argmax, qmdpValue, zeros };
+}
+// seeded RNG for "drive it yourself" runs
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+if (typeof module !== 'undefined') module.exports = { makeModel, mulberry32 };
+
+</script>
+<script>
+const M = makeModel(DATA), N = M.N, C = DATA.config;
+const START = C.start;
+const ARROW = {up:'↑',down:'↓',left:'←',right:'→',scan:'◎'};
+const fmt = (x,d=2)=>(Math.abs(x)<5e-13?0:x).toFixed(d);
+const pct = x => (x*100).toFixed(x>=0.1||x===0?0:1)+'%';
+const cellTxt = p => `(${p[0]},${p[1]})`;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- build frames for a run ---------- */
+function framesFromNotebook(seed){
+  const steps = DATA.runs[seed]; const fr=[{k:0,belief:M.initialBelief(),true_pos:START,cum:0}];
+  let b = M.initialBelief(), maxDiff=0;
+  steps.forEach(s=>{
+    const sc = M.scores(b); const u = M.update(b,s.action,s.observation);
+    for(let r=0;r<N;r++)for(let c=0;c<N;c++) maxDiff=Math.max(maxDiff,Math.abs(u.post[r][c]-s.belief[r][c]));
+    fr.push({k:s.step,action:s.action,outcome:s.outcome,prev_true:s.prev_true,true_pos:s.true_pos,observation:s.observation,
+      prev:b,pred:u.pred,lik:u.lik,un:u.un,eta:u.eta,belief:s.belief,est:s.est_pos,reward:s.reward,cum:s.cum_reward,reached:s.reached,scores:sc});
+    b = s.belief;
+  });
+  return {frames:fr,maxDiff};
+}
+let you=null;
+function youReset(seed){
+  you={rng:mulberry32(seed>>>0),pos:[...START],b:M.initialBelief(),cum:0,done:false};
+  run={kind:'you',frames:[{k:0,belief:M.initialBelief(),true_pos:[...START],cum:0}]}; idx=0;
+}
+function youStep(a){
+  if(you.done) return;
+  const prev=[...you.pos], tgt=M.intended(prev[0],prev[1],a);
+  let outcome;
+  if(a==='scan') outcome='scan';
+  else if(tgt[0]===prev[0]&&tgt[1]===prev[1]){const [dr,dc]=M.MOVES[a]; outcome=M.isHz(prev[0]+dr,prev[1]+dc)?'blocked-hazard':'blocked-wall';}
+  else outcome = you.rng()<C.p_move ? 'moved' : 'failed (debris)';
+  if(outcome==='moved') you.pos=tgt;
+  const acc=C.sensor[a==='scan'?'scan':'move'], tb=M.band(you.pos[0],you.pos[1]), wrong=M.OBS.filter(o=>o!==tb), u0=you.rng();
+  const obs = u0<acc?tb:(u0<acc+(1-acc)/2?wrong[0]:wrong[1]);
+  const sc=M.scores(you.b), u=M.update(you.b,a,obs), rw=M.reward(prev[0],prev[1],a,you.pos[0],you.pos[1]);
+  you.cum+=rw; const reached=M.isGoal(you.pos[0],you.pos[1]);
+  run.frames.push({k:run.frames.length,action:a,outcome,prev_true:prev,true_pos:[...you.pos],observation:obs,prev:you.b,pred:u.pred,lik:u.lik,un:u.un,eta:u.eta,
+    belief:u.post,est:M.argmax(u.post),reward:rw,cum:you.cum,reached,scores:sc});
+  you.b=u.post; if(reached||run.frames.length>20) you.done=true;
+  goTo(run.frames.length-1);
+}
+
+/* ---------- three.js scene ---------- */
+const vp=document.getElementById('vp');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); vp.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(42,1,0.1,100);
+camera.position.set(-3.5,5.0,5.6);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true; controls.target.set(0,0.3,0); controls.maxPolarAngle=Math.PI*0.47; controls.minDistance=4; controls.maxDistance=18;
+scene.add(new THREE.HemisphereLight(0xffffff,0x445566,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.7); sun.position.set(-4,9,5); scene.add(sun);
+const X=c=>c-(N-1)/2, Zc=r=>r-(N-1)/2;   // col → x, row → z
+
+const col = n => new THREE.Color(css(n));
+const mats={};
+function mat(name,opts={}){return mats[name]=new THREE.MeshStandardMaterial({roughness:.75,metalness:.05,...opts});}
+const tiles=[], towers=[], labels=[], pickables=[];
+const board=new THREE.Mesh(new THREE.BoxGeometry(N+0.3,0.2,N+0.3),mat('board',{roughness:.9}));
+board.position.y=-0.16; scene.add(board);
+for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+  const t=new THREE.Mesh(new THREE.BoxGeometry(0.94,0.08,0.94),new THREE.MeshStandardMaterial({roughness:.85}));
+  t.position.set(X(c),-0.02,Zc(r)); t.userData.cell=[r,c]; scene.add(t); tiles.push(t); pickables.push(t);
+  if(M.isHz(r,c)){
+    const g=new THREE.Group(); let s=r*7+c*13;
+    const rnd=()=>{s=(s*9301+49297)%233280;return s/233280;};
+    for(let i=0;i<7;i++){const m=new THREE.Mesh(new THREE.DodecahedronGeometry(0.1+rnd()*0.11,0),mat('rock'+r+c+i,{flatShading:true}));
+      m.position.set((rnd()-.5)*0.6,0.06+rnd()*0.08,(rnd()-.5)*0.6); m.rotation.set(rnd()*3,rnd()*3,0); m.userData.hz=true; g.add(m);}
+    const beam=new THREE.Mesh(new THREE.BoxGeometry(0.85,0.07,0.1),mat('beam'+r+c)); beam.position.set(0,0.2,0); beam.rotation.y=0.6; beam.rotation.z=0.25; beam.userData.hz=true; g.add(beam);
+    g.position.set(X(c),0,Zc(r)); scene.add(g); t.userData.hz=g;
+  } else {
+    const tw=new THREE.Mesh(new THREE.BoxGeometry(0.6,1,0.6),new THREE.MeshStandardMaterial({transparent:true,opacity:.82,roughness:.35,metalness:.1}));
+    tw.position.set(X(c),0,Zc(r)); tw.scale.y=0.001; tw.userData.cell=[r,c]; tw.userData.h=0; tw.userData.target=0; scene.add(tw); towers.push(tw); pickables.push(tw);
+    const cv=document.createElement('canvas'); cv.width=256; cv.height=96;
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false,transparent:true}));
+    sp.scale.set(0.9,0.34,1); sp.userData={cv,cell:[r,c],txt:''}; sp.renderOrder=10; scene.add(sp); labels.push(sp);
+  }
+}
+// survivor
+const surv=new THREE.Group();
+const sBody=new THREE.Mesh(new THREE.CylinderGeometry(0.13,0.13,0.44,14),mat('surv',{emissiveIntensity:.6}));
+sBody.rotation.z=Math.PI/2; sBody.position.y=0.16; surv.add(sBody);
+const sHead=new THREE.Mesh(new THREE.SphereGeometry(0.11,16,12),mats.surv); sHead.position.set(0.27,0.18,0); surv.add(sHead);
+const sRing=new THREE.Mesh(new THREE.TorusGeometry(0.4,0.022,8,40),mat('sring',{emissiveIntensity:1})); sRing.rotation.x=Math.PI/2; sRing.position.y=0.03; surv.add(sRing);
+surv.position.set(X(M.GOAL[1]),0,Zc(M.GOAL[0])); scene.add(surv);
+// robot (hidden truth)
+const robot=new THREE.Group();
+const rmat=mat('robot',{roughness:.45,metalness:.3,transparent:true});
+const rb=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.3,0.36),rmat); rb.position.y=0.26; robot.add(rb);
+const rh=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.2,0.28),rmat); rh.position.y=0.52; robot.add(rh);
+const eye=mat('eye',{emissiveIntensity:1}); [-0.07,0.07].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(0.035,10,8),eye); e.position.set(x,0.54,0.145); robot.add(e);});
+const ant=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,0.18,6),rmat); ant.position.y=0.71; robot.add(ant);
+const antTip=new THREE.Mesh(new THREE.SphereGeometry(0.04,10,8),eye); antTip.position.y=0.81; robot.add(antTip);
+[-0.16,0.16].forEach(x=>{const w=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,0.08,14),mat('wheel',{roughness:.9})); w.rotation.z=Math.PI/2; w.position.set(x+(x>0?0.06:-0.06),0.1,0); robot.add(w);});
+scene.add(robot);
+// estimate ring
+const est=new THREE.Mesh(new THREE.TorusGeometry(0.44,0.035,8,48),mat('est',{emissiveIntensity:.6})); est.rotation.x=Math.PI/2; est.position.y=0.04; scene.add(est);
+// selection square
+const selM=new THREE.Mesh(new THREE.RingGeometry(0.47,0.5,4,1),new THREE.MeshBasicMaterial({side:THREE.DoubleSide})); selM.rotation.x=-Math.PI/2; selM.rotation.z=Math.PI/4; selM.position.y=0.03; scene.add(selM);
+// scan pulse
+const pulse=new THREE.Mesh(new THREE.RingGeometry(0.3,0.36,48),new THREE.MeshBasicMaterial({transparent:true,side:THREE.DoubleSide})); pulse.rotation.x=-Math.PI/2; pulse.position.y=0.05; pulse.visible=false; scene.add(pulse);
+// paths
+const truePath=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({transparent:true,opacity:.9}));
+const estPath=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineDashedMaterial({dashSize:.12,gapSize:.08}));
+scene.add(truePath,estPath);
+// fog puffs
+const fogTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');const gr=g.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,.9)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);})();
+const puffs=[]; for(let i=0;i<16;i++){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:fogTex,transparent:true,depthWrite:false,opacity:.22}));
+  const sc=1.6+Math.random()*2.2; s.scale.set(sc,sc*0.55,1); s.position.set((Math.random()-.5)*6,0.35+Math.random()*1.2,(Math.random()-.5)*6); s.userData.v=(Math.random()-.5)*0.004; scene.add(s); puffs.push(s);}
+// axis labels
+function textSprite(t,size=0.32){const cv=document.createElement('canvas');cv.width=128;cv.height=64;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true}));sp.scale.set(size*2,size,1);sp.userData={cv,t};return sp;}
+const axisLabels=[];
+for(let i=0;i<N;i++){const a=textSprite('col '+i,0.26);a.position.set(X(i),0.02,Zc(N-1)+0.85);scene.add(a);axisLabels.push(a);
+  const b=textSprite('row '+i,0.26);b.position.set(X(0)-0.95,0.02,Zc(i));scene.add(b);axisLabels.push(b);}
+
+function drawLabel(sp,txt,color){const g=sp.userData.cv.getContext('2d');g.clearRect(0,0,256,96);if(txt){g.font='600 46px "IBM Plex Mono", monospace';g.textAlign='center';g.textBaseline='middle';
+  g.lineWidth=8;g.strokeStyle=css('--panel');g.strokeText(txt,128,50);g.fillStyle=color;g.fillText(txt,128,50);}sp.material.map.needsUpdate=true;}
+function applyTheme(){
+  mats.board.color=col('--sunk'); mats.surv.color=col('--heat'); mats.surv.emissive=col('--heat'); mats.sring.color=col('--heat'); mats.sring.emissive=col('--heat');
+  rmat.color=col('--truth'); mats.eye.color=col('--heat'); mats.eye.emissive=col('--heat'); mats.wheel.color=col('--fg');
+  mats.est.color=col('--belief'); mats.est.emissive=col('--belief');
+  selM.material.color=col('--heat'); pulse.material.color=col('--belief');
+  truePath.material.color=col('--truth'); estPath.material.color=col('--belief');
+  Object.keys(mats).filter(k=>k.startsWith('rock')||k.startsWith('beam')).forEach(k=>{mats[k].color=col(k.startsWith('beam')?'--muted':'--hazard');});
+  towers.forEach(t=>{t.material.color=col('--belief');t.material.emissive=col('--belief');t.material.emissiveIntensity=.18;});
+  puffs.forEach(p=>p.material.color=col('--panel'));
+  axisLabels.forEach(a=>{const g=a.userData.cv.getContext('2d');g.clearRect(0,0,128,64);g.font='500 30px "IBM Plex Mono", monospace';g.textAlign='center';g.textBaseline='middle';g.fillStyle=css('--muted');g.fillText(a.userData.t,64,32);a.material.map.needsUpdate=true;});
+  scene.fog = fogOn ? new THREE.Fog(col('--sunk'),9,17) : null;
+  paintTiles(); labels.forEach(l=>{l.userData.txt=null;}); render(true);
+}
+let fogOn=true, heatOn=false, labOn=true, truthOn=true;
+function paintTiles(){tiles.forEach(t=>{const [r,c]=t.userData.cell;
+  t.material.color = M.isHz(r,c)? col('--hazard') : (heatOn? col('--'+M.band(r,c)) : col('--floor'));
+  if(M.isGoal(r,c)) t.material.color=col('--warm');});}
+
+/* ---------- state ---------- */
+let mode='42', run, idx=0, stage='after', sel=[0,0], userSel=false, playing=null, anim=null;
+const cache={};
+function loadMode(m){
+  mode=m; stopPlay();
+  ['m42','m19','mYou'].forEach(id=>document.getElementById(id).setAttribute('aria-pressed',String(id==='m'+(m==='you'?'You':m))));
+  document.getElementById('manualBar').hidden = m!=='you';
+  document.getElementById('replayBar').hidden = m==='you';
+  if(m==='you'){ youReset(+document.getElementById('seedIn').value||0); }
+  else { cache[m]=cache[m]||framesFromNotebook(m); run={kind:'nb',...cache[m]}; idx=0; }
+  sel=[0,0]; userSel=false; robot.position.set(X(START[1]),0,Zc(START[0])); goTo(0,true);
+}
+function goTo(i,instant){
+  const prevIdx=idx; idx=Math.max(0,Math.min(run.frames.length-1,i));
+  const f=run.frames[idx];
+  // robot animation
+  if(instant||idx!==prevIdx+1||!f.action){ robot.position.set(X(f.true_pos[1]),0,Zc(f.true_pos[0])); anim=null; }
+  else {
+    const from=f.prev_true, to=f.true_pos; let tgt=to;
+    if(f.action!=='scan'&&(f.outcome!=='moved')){const [dr,dc]=M.MOVES[f.action]; tgt=[from[0]+dr,from[1]+dc];}
+    anim={t:0,from,to,tgt,kind:f.action==='scan'?'scan':(f.outcome==='moved'?'move':'bump')};
+    if(f.action!=='scan'){const [dr,dc]=M.MOVES[f.action]; robot.rotation.y=Math.atan2(dc,dr);}
+  }
+  if(f.action==='scan'){pulse.visible=true;pulse.userData.t=0;}
+  if(!userSel) sel = f.est ? [...f.est] : M.argmax(f.belief);
+  if(f.est) sel = sel;
+  updateAll();
+}
+function stageGrid(f){
+  if(!f.action) return {g:f.belief,lab:'belief'};
+  return stage==='before'?{g:f.prev}:stage==='pred'?{g:f.pred}:stage==='corr'?{g:f.un}:{g:f.belief};
+}
+function updateAll(){
+  const f=run.frames[idx];
+  const {g}=stageGrid(f);
+  towers.forEach(t=>{const [r,c]=t.userData.cell; t.userData.target=g[r][c];});
+  labels.forEach(l=>{const [r,c]=l.userData.cell; const v=g[r][c]; const txt=(labOn&&v>0.004)?(stage==='corr'&&f.action?fmt(v,3):pct(v)):'';
+    if(l.userData.txt!==txt){drawLabel(l,txt,css('--fg'));l.userData.txt=txt;} });
+  const e=f.est||[0,0]; est.position.x=X(e[1]); est.position.z=Zc(e[0]);
+  // paths
+  const tp=[START,...run.frames.slice(1,idx+1).map(x=>x.true_pos)], ep=[M.argmax(run.frames[0].belief),...run.frames.slice(1,idx+1).map(x=>x.est)];
+  truePath.geometry.setFromPoints(tp.map((p,i)=>new THREE.Vector3(X(p[1])-0.06,0.06+i*0.004,Zc(p[0])-0.06)));
+  estPath.geometry.setFromPoints(ep.map((p,i)=>new THREE.Vector3(X(p[1])+0.06,0.07+i*0.004,Zc(p[0])+0.06))); estPath.computeLineDistances();
+  truePath.visible=truthOn&&tp.length>1; estPath.visible=ep.length>1;
+  selM.position.x=X(sel[1]); selM.position.z=Zc(sel[0]);
+  renderHUD(f); renderStory(f); renderRead(f); renderBars(f); renderMini(f); renderMath(f); renderTimeline();
+  document.querySelectorAll('#stageSeg button').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.stage===stage)); b.disabled=!f.action;});
+  document.getElementById('bPrev').disabled=idx===0; document.getElementById('bFirst').disabled=idx===0; document.getElementById('bNext').disabled=idx===run.frames.length-1;
+  if(run.kind==='you'){const nb=M.choose(M.scores(you.b)); document.getElementById('sugg').innerHTML= you.done?(f.reached?'<b>Survivor reached.</b> Restart to try again.':'<b>20 steps used.</b> Restart to try again.'):`Planner suggests <b>${nb.toUpperCase()} ${ARROW[nb]}</b>`;
+    document.querySelectorAll('#manualBar [data-act], #bPlanner').forEach(b=>b.disabled=you.done);}
+  document.getElementById('runNote').textContent = run.kind==='nb'?`Exact replay of the notebook (pomdp_py, seed ${mode}).`:'';
+}
+function renderHUD(f){
+  const h=document.getElementById('hud');
+  const total=run.kind==='nb'?run.frames.length-1:20;
+  let s=`<span class="chip">Step <b>${idx}</b>/${total}</span>`;
+  if(f.action) s+=`<span class="chip">Action <b>${f.action.toUpperCase()} ${ARROW[f.action]}</b></span><span class="chip obs-${f.observation}">Sensor <b>${f.observation.toUpperCase()}</b></span><span class="chip">Reward <b>${f.reward>0?'+':''}${f.reward}</b> · total <b>${f.cum>0?'+':''}${f.cum}</b></span>`;
+  if(f.action&&stage!=='after') s+=`<span class="chip">Showing: <b>${{before:'belief before',pred:'prediction Σ T·b',corr:'× sensor (not yet ÷ total)'}[stage]}</b></span>`;
+  if(f.reached) s+=`<span class="chip" style="border-color:var(--heat);color:var(--heat)"><b>Survivor reached</b></span>`;
+  h.innerHTML=s;
+}
+function topCells(g,n=2){const a=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(g[r][c]>0.005)a.push([g[r][c],[r,c]]);return a.sort((x,y)=>y[0]-x[0]).slice(0,n);}
+function renderStory(f){
+  const el=document.getElementById('story');
+  if(!f.action){ el.innerHTML = run.kind==='you'
+    ? `Your robot starts at <b>(0,0)</b> but it doesn't know that for sure. It thinks: 60% (0,0), 15% (0,1), 15% (1,0), 10% (1,1). Pick an action with the arrows, or let the planner choose. Every step the robot moves (maybe), reads the heat sensor, and updates the towers with Bayes' rule.`
+    : `The robot starts at <b>(0,0)</b>, but in the fog it isn't sure. Its belief: <b>60%</b> (0,0), 15% (0,1), 15% (1,0), 10% (1,1). All four cells read "Cold", so the sensor can't separate them yet. Press <b>Next</b> to watch it search.`; return; }
+  const sc=f.scores, best=M.choose(sc), tops=topCells(f.belief), [b1,c1]=tops[0];
+  let s=`It chose <b>${f.action.toUpperCase()}</b> ${f.action===best?`because it had the highest score (<span class="k">${fmt(sc[f.action].Q)}</span>)`:`(your choice; the planner preferred <b>${best.toUpperCase()}</b>)`}. `;
+  if(f.action==='scan') s+=`Scanning costs only −2 and reads the heat 90% correctly. The planner expected it to improve the next decision by <span class="k">${fmt(sc.scan.voi)}</span> points of value. `;
+  else if(f.outcome==='moved') s+=`The move worked (hidden truth: now at <b>${cellTxt(f.true_pos)}</b>). `;
+  else if(f.outcome==='failed (debris)') s+=`<b>Debris stopped the move</b>; the robot is still at ${cellTxt(f.true_pos)}. The robot can't feel this, so its belief keeps about 20% on "I didn't move". `;
+  else if(f.outcome==='blocked-hazard') s+=`That move points into a hazard, so the robot stayed put and lost 10 points. `;
+  else s+=`That move hits the wall, so the robot stayed put. `;
+  const bandWord={cold:'far from the survivor (4+ steps)',warm:'2–3 steps from the survivor',hot:'right next to the survivor'}[f.observation];
+  const fits = M.band(f.true_pos[0],f.true_pos[1])===f.observation;
+  s+=`The sensor said <b>${f.observation.toUpperCase()}</b>, which fits cells ${bandWord}${fits?'':` — <b>a wrong reading</b> (the true cell is ${M.band(f.true_pos[0],f.true_pos[1])})`}. `;
+  s+=`Now it believes it is at <b>${cellTxt(c1)}</b> with <b>${pct(b1)}</b>`+(tops[1]?`, next best ${cellTxt(tops[1][1])} at ${pct(tops[1][0])}.`:'.');
+  s+= (c1[0]===f.true_pos[0]&&c1[1]===f.true_pos[1]) ? ' That guess is correct.' : ' That guess is <b>wrong</b> right now; more readings will fix it.';
+  if(f.reached) s+=` It reached the survivor: +100, final score <b>${f.cum>0?'+':''}${f.cum}</b>.`;
+  el.innerHTML=s;
+}
+function renderRead(f){
+  const el=document.getElementById('read');
+  if(!f.action){el.innerHTML=`<dt>True cell</dt><dd>${cellTxt(f.true_pos)}<span class="hidden-tag">hidden</span></dd><dt>Best guess</dt><dd>${cellTxt(M.argmax(f.belief))} · 60%</dd><dt>Total reward</dt><dd>0</dd>`;return;}
+  el.innerHTML=`<dt>Action</dt><dd>${f.action} ${ARROW[f.action]}</dd><dt>Outcome</dt><dd>${f.outcome}</dd>
+  <dt>True cell</dt><dd>${cellTxt(f.prev_true)} → ${cellTxt(f.true_pos)}<span class="hidden-tag">hidden</span></dd>
+  <dt>Sensor</dt><dd>${f.observation}</dd><dt>η (normaliser)</dt><dd>${fmt(f.eta,3)}</dd>
+  <dt>Best guess</dt><dd>${cellTxt(f.est)} · ${pct(f.belief[f.est[0]][f.est[1]])}</dd>
+  <dt>Reward</dt><dd>${f.reward>0?'+':''}${f.reward} (total ${f.cum>0?'+':''}${f.cum})</dd><dt>Survivor reached</dt><dd>${f.reached?'yes':'no'}</dd>`;
+}
+function renderBars(f){
+  const el=document.getElementById('bars'), meta=document.getElementById('barMeta');
+  const sc=f.action?f.scores:M.scores(f.belief); const chosen=f.action||M.choose(sc);
+  const qs=M.ACTIONS.map(a=>sc[a].Q), lo=Math.min(0,...qs), hi=Math.max(...qs), span=(hi-lo)||1;
+  el.innerHTML=M.ACTIONS.map(a=>{const q=sc[a].Q,l=(Math.min(0,q)-lo)/span*100,w=Math.abs(q)/span*100;
+    return `<div class="bar${a===chosen?' best':''}"><span>${ARROW[a]} ${a}</span><span class="track"><span class="fill" style="left:${l}%;width:${Math.max(w,1)}%"></span></span><span class="v">${fmt(q)}</span></div>`;}).join('');
+  const c=sc[chosen];
+  meta.innerHTML = (f.action?'Scores the robot saw before acting. ':'Scores for the next action. ')+
+   `For <b>${chosen}</b>: chance of reaching survivor ${pct(c.p_reach)} · hazard-bump risk ${pct(c.p_hazard_block)} · expected reward ${fmt(c.exp_reward,1)}. Scan value of information: ${fmt(sc.scan.voi)}.`;
+}
+function renderMini(f){
+  const el=document.getElementById('mini'), {g}=stageGrid(f), mx=Math.max(...g.flat());
+  let h='';
+  for(let r=0;r<N;r++)for(let c=0;c<N;c++){
+    if(M.isHz(r,c)){h+=`<button class="hz" disabled aria-label="hazard ${r},${c}"></button>`;continue;}
+    const v=g[r][c], a=mx>0?v/mx:0;
+    h+=`<button data-r="${r}" data-c="${c}" class="${sel[0]===r&&sel[1]===c?'sel':''}" style="background:color-mix(in srgb,var(--belief) ${Math.round(a*85)}%,var(--panel));color:${a>0.55?'var(--panel)':'var(--fg)'}" aria-label="cell ${r},${c}">${stage==='corr'&&f.action?fmt(v,3):(v>0.0005?fmt(v,2):'0')}${truthOn&&f.true_pos[0]===r&&f.true_pos[1]===c?'<span class="tru"></span>':''}${M.isGoal(r,c)?'<span class="sv">S</span>':''}</button>`;
+  }
+  el.innerHTML=h;
+}
+function renderMath(f){
+  const el=document.getElementById('math'), [r,c]=sel, cell=cellTxt(sel);
+  if(M.isHz(r,c)){el.textContent='Hazard cell: probability is always 0 (the robot can never enter).';return;}
+  if(!f.action){el.innerHTML=`Cell ${cell}\nInitial belief b(s) = <span class="hl">${fmt(f.belief[r][c],3)}</span>\n\nPress Next, then tap any cell to see\nhow its number is recalculated.`;return;}
+  // contributions to prediction
+  const terms=[];
+  for(let rr=0;rr<N;rr++)for(let cc=0;cc<N;cc++){const b=f.prev[rr][cc]; if(!b)continue;
+    for(const [r2,c2,t] of M.trans(rr,cc,f.action)) if(r2===r&&c2===c) terms.push(`T=${fmt(t,1)} × b${cellTxt([rr,cc])}=${fmt(b,3)}`);}
+  const z=f.lik[r][c];
+  el.innerHTML=`Cell ${cell} · action ${f.action} · sensor ${f.observation}
+
+1 Before        b(s)        = ${fmt(f.prev[r][c],3)}
+2 Predict       Σ T·b       = ${terms.length?terms.join('\n                + '):'0  (no way to get here)'}
+                            = <span class="hl">${fmt(f.pred[r][c],3)}</span>
+3 × Sensor      Z(${f.observation}|${cell},${f.action}) = ${fmt(z,2)}   (true band here: ${M.band(r,c)})
+                ${fmt(f.pred[r][c],3)} × ${fmt(z,2)} = <span class="hl">${fmt(f.un[r][c],4)}</span>
+4 ÷ total       η = 1 / ${fmt(1/f.eta,4)} = ${fmt(f.eta,3)}
+                b′ = ${fmt(f.un[r][c],4)} × ${fmt(f.eta,3)} = <span class="hl">${fmt(f.belief[r][c],3)}</span>`;
+}
+function renderTimeline(){
+  const el=document.getElementById('timeline');
+  el.innerHTML=run.frames.map((f,i)=>`<button class="tl${f.outcome&&f.outcome.startsWith('failed')?' fail':''}${f.reached?' goal':''}" data-i="${i}" aria-current="${i===idx}" aria-label="step ${i}">${i===0?'0':ARROW[f.action]}</button>`).join('');
+}
+
+/* ---------- events ---------- */
+document.getElementById('m42').onclick=()=>loadMode('42');
+document.getElementById('m19').onclick=()=>loadMode('19');
+document.getElementById('mYou').onclick=()=>loadMode('you');
+document.getElementById('bNext').onclick=()=>{stopPlay();goTo(idx+1);};
+document.getElementById('bPrev').onclick=()=>{stopPlay();goTo(idx-1,true);};
+document.getElementById('bFirst').onclick=()=>{stopPlay();goTo(0,true);};
+document.getElementById('bPlay').onclick=()=>{ if(playing){stopPlay();return;} if(idx>=run.frames.length-1) goTo(0,true);
+  document.getElementById('bPlay').textContent='❚❚ Pause'; playing=setInterval(()=>{ if(idx>=run.frames.length-1){stopPlay();return;} stage='after'; goTo(idx+1);},1700);};
+function stopPlay(){ if(playing){clearInterval(playing);playing=null;} document.getElementById('bPlay').textContent='▶ Play'; }
+document.getElementById('timeline').onclick=e=>{const b=e.target.closest('.tl'); if(b){stopPlay(); const i=+b.dataset.i; goTo(i, i!==idx+1);}};
+document.getElementById('stageSeg').onclick=e=>{const b=e.target.closest('button'); if(b&&!b.disabled){stage=b.dataset.stage; updateAll();}};
+document.getElementById('mini').onclick=e=>{const b=e.target.closest('button[data-r]'); if(b){sel=[+b.dataset.r,+b.dataset.c]; userSel=true; updateAll();}};
+document.querySelectorAll('#manualBar [data-act]').forEach(b=>b.onclick=()=>{stage='after';youStep(b.dataset.act);});
+document.getElementById('bPlanner').onclick=()=>{stage='after';youStep(M.choose(M.scores(you.b)));};
+document.getElementById('bReset').onclick=()=>loadMode('you');
+document.getElementById('tTruth').onchange=e=>{truthOn=e.target.checked;updateAll();};
+document.getElementById('tFog').onchange=e=>{fogOn=e.target.checked;applyTheme();};
+document.getElementById('tLab').onchange=e=>{labOn=e.target.checked;labels.forEach(l=>l.userData.txt=null);updateAll();};
+document.getElementById('tHeat').onchange=e=>{heatOn=e.target.checked;paintTiles();};
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return;
+  if(mode==='you'){const k={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',s:'scan'}[e.key]; if(k&&!you.done){e.preventDefault();stage='after';youStep(k);} }
+  else if(e.key==='ArrowRight'){stopPlay();goTo(idx+1);} else if(e.key==='ArrowLeft'){stopPlay();goTo(idx-1,true);} });
+// picking
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2(); let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{ if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5) return;
+  const rc=renderer.domElement.getBoundingClientRect(); ptr.set((e.clientX-rc.left)/rc.width*2-1,-(e.clientY-rc.top)/rc.height*2+1);
+  ray.setFromCamera(ptr,camera); const hit=ray.intersectObjects(pickables)[0]; if(hit&&!M.isHz(...hit.object.userData.cell)){sel=hit.object.userData.cell; userSel=true; updateAll();}});
+
+/* ---------- render loop ---------- */
+function resize(){const w=vp.clientWidth,h=vp.clientHeight; renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(vp); resize();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let last=performance.now();
+function render(){ const now=performance.now(), dt=Math.min(0.05,(now-last)/1000); last=now;
+  const maxH=2.4, k=reduce?1:Math.min(1,dt*6);
+  towers.forEach(t=>{t.userData.h+= (t.userData.target-t.userData.h)*k; const h=Math.max(0.001,t.userData.h*maxH); t.scale.y=h; t.position.y=h/2+0.02; t.visible=t.userData.h>0.002;});
+  labels.forEach((l,i)=>{const t=towers[i]; l.position.set(t.position.x,t.scale.y+0.32,t.position.z); l.visible=labOn&&!!l.userData.txt;});
+  if(anim){ anim.t=Math.min(1,anim.t+(reduce?1:dt*1.6)); const e=anim.t<.5?2*anim.t*anim.t:1-Math.pow(-2*anim.t+2,2)/2;
+    if(anim.kind==='move'){robot.position.x=X(anim.from[1]+(anim.to[1]-anim.from[1])*e); robot.position.z=Zc(anim.from[0]+(anim.to[0]-anim.from[0])*e); robot.position.y=Math.sin(Math.PI*anim.t)*0.08;}
+    else if(anim.kind==='bump'){const b=Math.sin(Math.PI*anim.t)*0.28; robot.position.x=X(anim.from[1]+(anim.tgt[1]-anim.from[1])*b); robot.position.z=Zc(anim.from[0]+(anim.tgt[0]-anim.from[0])*b); robot.rotation.z=Math.sin(anim.t*Math.PI*6)*0.08*(1-anim.t);}
+    if(anim.t>=1){robot.position.set(X(anim.to[1]),0,Zc(anim.to[0]));robot.rotation.z=0;anim=null;} }
+  robot.visible=truthOn; rmat.opacity=1;
+  if(pulse.visible){pulse.userData.t+=reduce?1:dt*0.9; const p=pulse.userData.t; const at=truthOn?robot.position:est.position; pulse.position.x=at.x; pulse.position.z=at.z; const s=1+p*5; pulse.scale.set(s,s,1); pulse.material.opacity=Math.max(0,0.8*(1-p)); if(p>=1)pulse.visible=false;}
+  const tt=now/1000; sRing.scale.setScalar(1+Math.sin(tt*2.4)*0.08); sRing.material.emissiveIntensity=.6+Math.sin(tt*2.4)*.4; antTip.material.emissiveIntensity=.5+Math.sin(tt*5)*.5;
+  puffs.forEach(p=>{p.visible=fogOn; p.position.x+=p.userData.v*(reduce?0:1); if(p.position.x>3.5)p.position.x=-3.5; if(p.position.x<-3.5)p.position.x=3.5;});
+  controls.update(); renderer.render(scene,camera); requestAnimationFrame(render);
+}
+
+/* ---------- footer ---------- */
+(function(){
+  const rows=DATA.evaluation.rows;
+  document.getElementById('evalT').innerHTML=`<thead><tr><th>Policy</th><th>Rescued</th><th>Steps</th><th>Reward</th><th>Scans</th></tr></thead><tbody>`+
+   rows.map(r=>`<tr><td style="font-family:var(--body)">${r.policy.replace(' (policy model)','').replace(' (ours)',' · ours')}</td><td>${(r['success rate']*100).toFixed(1)}%</td><td>${r['mean steps'].toFixed(1)}</td><td>${r['mean reward']>0?'+':''}${r['mean reward'].toFixed(1)}</td><td>${r['mean scans'].toFixed(2)}</td></tr>`).join('')+'</tbody>';
+  const d=Math.max(framesFromNotebook('42').maxDiff,framesFromNotebook('19').maxDiff);
+  document.getElementById('verify').innerHTML=`Check: this page recomputes every belief in the browser. Largest difference from the notebook's pomdp_py beliefs: <b>${d.toExponential(1)}</b> (rounding only).`;
+})();
+
+const mq=matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener?.('change',applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+loadMode('42'); applyTheme(); requestAnimationFrame(render);
+if(document.fonts) document.fonts.ready.then(()=>{labels.forEach(l=>l.userData.txt=null);applyTheme();updateAll();});
+</script>
+
+</body>
+</html>
